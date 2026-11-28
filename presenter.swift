@@ -225,6 +225,7 @@ struct GlossaryConfig {
     var pdfTerms = true                 // 今天 PDF 里出现的术语和名字算今日术语
     var termsFile = "^terms-{date}\\.(csv|txt)$"   // 今日术语文件（在 Presenter 文件夹或下载文件夹）
     var fromGoogleDrive = true          // 也从 Google Drive 文件夹下载今日术语文件
+    var localFromGoogleDrive = true     // 从 Google Drive 文件夹下载教会术语表（Google 表格 glossary-local），替换本机的 glossary-local.csv
 }
 
 struct CaptionConfig {
@@ -728,6 +729,36 @@ func sha256Hex(_ d: Data) -> String {
     return SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined()
 }
 
+/// POST 一个 JSON 给 Apps Script 网页应用（在后台线程运行，等到有结果）：返回 ok 的 JSON，或者出错原因
+func postToScript(session: URLSession, url: URL, body: [String: Any]) -> (obj: [String: Any]?, error: String?) {
+    guard let json = try? JSONSerialization.data(withJSONObject: body, options: []) else { return (nil, "无法生成请求") }
+    var req = URLRequest(url: url)
+    req.httpMethod = "POST"
+    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.httpBody = json
+    // Apps Script 处理完 POST 后用 302 把结果放到另一个网址，URLSession 会自动跟过去取（改用 GET）
+    let sem = DispatchSemaphore(value: 0)
+    var respData: Data?
+    var respErr: Error?
+    var status = 0
+    session.dataTask(with: req) { d, r, e in
+        respData = d
+        respErr = e
+        status = (r as? HTTPURLResponse)?.statusCode ?? 0
+        sem.signal()
+    }.resume()
+    sem.wait()
+    if let e = respErr { return (nil, e.localizedDescription) }
+    guard let d = respData, let obj = (try? JSONSerialization.jsonObject(with: d, options: [])) as? [String: Any] else {
+        return (nil, "返回的不是 JSON（HTTP \(status)；部署网页应用时“谁可以访问”要选“任何人”，网址要用 /exec 结尾的那个）")
+    }
+    if obj["ok"] as? Bool != true {
+        let e = (obj["error"] as? String) ?? "未知错误"
+        return (nil, e == "bad token" ? "暗号不对（config-local.json 的 upload.token 和脚本属性 TOKEN 要一样）" : e)
+    }
+    return (obj, nil)
+}
+
 /// 逐个文件 POST 给 Apps Script（在后台线程运行）：内容和上次上传的一样就跳过；到 deadline 就停
 func runUpload(url: URL, token: String, items: [UploadItem], known: [String: String], deadline: Date) -> UploadOutcome {
     var out = UploadOutcome()
@@ -748,34 +779,7 @@ func runUpload(url: URL, token: String, items: [UploadItem], known: [String: Str
             break
         }
         let body: [String: Any] = ["token": token, "folder": it.folder, "name": it.name, "data": it.data.base64EncodedString()]
-        guard let json = try? JSONSerialization.data(withJSONObject: body, options: []) else { continue }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = json
-        // Apps Script 处理完 POST 后用 302 把结果放到另一个网址，URLSession 会自动跟过去取（改用 GET）
-        let sem = DispatchSemaphore(value: 0)
-        var respData: Data?
-        var respErr: Error?
-        var status = 0
-        session.dataTask(with: req) { d, r, e in
-            respData = d
-            respErr = e
-            status = (r as? HTTPURLResponse)?.statusCode ?? 0
-            sem.signal()
-        }.resume()
-        sem.wait()
-        var err: String?
-        if let e = respErr {
-            err = e.localizedDescription
-        } else if let d = respData, let obj = (try? JSONSerialization.jsonObject(with: d, options: [])) as? [String: Any] {
-            if obj["ok"] as? Bool != true {
-                let e = (obj["error"] as? String) ?? "未知错误"
-                err = e == "bad token" ? "暗号不对（config-local.json 的 upload.token 和脚本属性 TOKEN 要一样）" : e
-            }
-        } else {
-            err = "返回的不是 JSON（HTTP \(status)；部署网页应用时“谁可以访问”要选“任何人”，网址要用 /exec 结尾的那个）"
-        }
+        let (_, err) = postToScript(session: session, url: url, body: body)
         if let e = err {
             out.failed.append((it.name, e))
             writeLog("⚠️ 上传 \(it.folder)/\(it.name) 失败：\(e)")
@@ -1873,6 +1877,10 @@ struct CaptionRecord {
 /// 读文本文件：UTF-8（可带 BOM）、UTF-16、GB18030（Windows 版 Excel 存的 CSV）
 func readTextFile(_ url: URL) -> String? {
     guard let d = try? Data(contentsOf: url) else { return nil }
+    return decodeText(d)
+}
+
+func decodeText(_ d: Data) -> String? {
     var s: String?
     if d.count >= 2 && ((d[d.startIndex] == 0xFF && d[d.startIndex + 1] == 0xFE) || (d[d.startIndex] == 0xFE && d[d.startIndex + 1] == 0xFF)) {
         s = String(data: d, encoding: .utf16)
@@ -1951,6 +1959,15 @@ func parseGlossary(_ text: String, name: String) -> (entries: [GlossaryEntry], p
         }
         var cols = splitGlossaryLine(line)
         if cols.allSatisfy({ $0.isEmpty }) { continue }      // 只有逗号的行（Excel 常见）
+        // Google 表格导出 csv 时，单元格里有逗号就整格加引号："# 说明, …"、"!以马内利,马内利"
+        if cols[0].hasPrefix("#") { continue }
+        if cols[0].hasPrefix("!") || cols[0].hasPrefix("！") {
+            for c in cols {
+                let s = (c.hasPrefix("!") || c.hasPrefix("！")) ? String(c.dropFirst()) : c
+                for p in splitVariants(s, extra: ",，、") where !p.isEmpty { protected.append(p) }
+            }
+            continue
+        }
         // 一行里只有“以利沙 Elisha”这样用空格隔开的（Google 文档里常这样写）
         if cols.count == 1, let re = hanLatin {
             let ns = cols[0] as NSString
@@ -3722,6 +3739,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     var gdriveWaitUntil: [String: Date] = [:]
     var gdriveRechecked = Set<Int>()
     var termsFetchBusy = false
+    var glossaryLocalFetchBusy = false
 
     // 术语表 / 整句翻译 / 字幕记录
     var glossary: CaptionGlossary?
@@ -3858,6 +3876,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             startGDriveFetch(pdfKeys(), force: false, reason: "启动时下载今天的 PDF", announce: true)
             startTermsFetch()
         }
+        if !lateLaunch { startGlossaryLocalFetch() }
         startCaptionServer()
         logSummary()
         periodicChecks()
@@ -3897,14 +3916,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         let done = {
             guard !replied else { return }
             replied = true
+            writeLog("Presenter 退出")
             sender.reply(toApplicationShouldTerminate: true)
         }
         startUpload(reason: "退出前", wait: wait) { done() }
-        // 保险：上传卡住了也照样退出
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait + 10) {
+        // 保险：上传卡住了也照样退出（用 run loop 的 Timer，不用 DispatchQueue.main，原因见 startUpload）
+        let guardTimer = Timer(timeInterval: wait + 10, repeats: false) { _ in
             if !replied { writeLog("⚠️ 上传超时，直接退出（没传完的下次启动时补传）") }
             done()
         }
+        RunLoop.main.add(guardTimer, forMode: .common)
         return .terminateLater
     }
 
@@ -4134,6 +4155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             if let v = g["pdfTerms"] as? Bool { cfg.glossary.pdfTerms = v }
             if let v = g["termsFile"] as? String, !v.isEmpty { cfg.glossary.termsFile = v }
             if let v = g["fromGoogleDrive"] as? Bool { cfg.glossary.fromGoogleDrive = v }
+            if let v = g["localFromGoogleDrive"] as? Bool { cfg.glossary.localFromGoogleDrive = v }
         }
         if let t = obj["transcripts"] as? [String: Any] {
             if let v = t["files"] as? [[String: Any]] { cfg.transcriptRules = v }
@@ -4881,7 +4903,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         } else {
             writeLog("到达退出时间，Presenter 退出")
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+        // 用 Timer，不用 DispatchQueue.main.asyncAfter：退出前上传要等（terminateLater），
+        // 在主队列 block 里调用 terminate 会把主队列一直占着，等待期间别的主队列任务都轮不到
+        Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { _ in
             NSApp.terminate(nil)
         }
     }
@@ -5201,6 +5225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
                 if dt > 0 {
                     startGDriveFetch([e.show], force: false, reason: "\(pdfName(e.show)) 开始前再检查一次", announce: false)
                     startTermsFetch()
+                    startGlossaryLocalFetch()
                 }
             }
         }
@@ -5271,6 +5296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     }
 
     func captionTick(_ now: Date) {
+        guard !recordingFinished else { return }     // 正在退出（退出前上传时）：识别已经停了，不要再打开
         let needed = captionNeededSoon(now)
         if captionSource == "apple" {
             guard let r = recognizer else { return }
@@ -5820,6 +5846,123 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
                 self.rescanNow()
             }
         }
+    }
+
+    /// 本机的教会术语表（Presenter 文件夹里的 glossary-local.csv）
+    var glossaryLocalURL: URL {
+        return baseDir.appendingPathComponent("glossary-local.csv")
+    }
+
+    /// 从上传用的 Google Drive 文件夹（经 Apps Script 网页应用，和上传记录同一个网址、暗号）下载教会术语表：
+    /// 文件夹最上层的 Google 表格 glossary-local，或上传的 glossary-local.csv，有两个时用最新的。
+    /// 云端没变就只回“没变”；下载的先检查，合格才替换 glossary-local.csv（旧的先备份到 backups/）。
+    func startGlossaryLocalFetch() {
+        guard uploadReady, let url = uploadURL, cfg.glossary.enabled, cfg.glossary.localFromGoogleDrive,
+              !glossaryLocalFetchBusy else { return }
+        glossaryLocalFetchBusy = true
+        let previous = gdriveRecords["glossaryLocal"]
+        var body: [String: Any] = ["token": cfg.upload.token, "action": "read", "name": "glossary-local"]
+        if let p = previous, FileManager.default.fileExists(atPath: glossaryLocalURL.path) { body["known"] = p.modTime }
+        uploadQueue.async {
+            let conf = URLSessionConfiguration.ephemeral
+            conf.timeoutIntervalForRequest = 30
+            conf.timeoutIntervalForResource = 60
+            let session = URLSession(configuration: conf)
+            let (obj, err) = postToScript(session: session, url: url, body: body)
+            session.finishTasksAndInvalidate()
+            DispatchQueue.main.async {
+                self.glossaryLocalFetchBusy = false
+                let msg: String
+                if let e = err {
+                    msg = e == "not readable" || e == "bad request"
+                        ? "⚠️ Apps Script 还是旧版本：把 tools/presenter-upload.gs 贴进去，部署新版本，再运行一次 authorize"
+                        : "⚠️ 无法下载：\(e)"
+                    writeLog("Google Drive 教会术语表：\(msg)")
+                } else if let o = obj, o["found"] as? Bool == true {
+                    let version = (o["version"] as? String) ?? ""
+                    if o["unchanged"] as? Bool == true {
+                        msg = "✅ 已是最新"
+                    } else if let b64 = o["data"] as? String, let data = Data(base64Encoded: b64) {
+                        let r = self.installGlossaryLocal(data, previous: previous)
+                        msg = r.message
+                        writeLog("Google Drive 教会术语表（\(o["name"] as? String ?? "glossary-local")）：\(msg)")
+                        if r.ok {
+                            // 记替换的时间：以后本机文件比它新 = 有人在本机改过
+                            self.gdriveRecords["glossaryLocal"] = GDriveRecord(name: (o["name"] as? String) ?? "glossary-local",
+                                                                               modTime: version, downloaded: Date())
+                            self.saveGDriveState()
+                            self.rescanNow()
+                        }
+                    } else {
+                        msg = "⚠️ 返回的内容不完整"
+                        writeLog("Google Drive 教会术语表：\(msg)")
+                    }
+                } else {
+                    msg = "云端没有（可选）"
+                }
+                self.gdriveStatus["glossaryLocal"] = msg
+            }
+        }
+    }
+
+    /// 检查下载的教会术语表，合格就备份旧的、替换 glossary-local.csv
+    func installGlossaryLocal(_ data: Data, previous: GDriveRecord?) -> (ok: Bool, message: String) {
+        let fm = FileManager.default
+        let target = glossaryLocalURL
+        guard let text = decodeText(data) else {
+            return (false, "⚠️ 下载的文件读不出来，本机的没有替换")
+        }
+        let p = parseGlossary(text, name: "云端 glossary-local")
+        if p.entries.isEmpty {
+            return (false, "⚠️ 云端表格里没有术语，本机的没有替换（检查 A 列中文、B 列英文）")
+        }
+        if p.problems.count > p.entries.count {
+            return (false, "⚠️ 云端表格看不懂的行（\(p.problems.count)）比术语（\(p.entries.count)）还多，本机的没有替换")
+        }
+        if let old = try? Data(contentsOf: target), old == data {
+            return (true, "✅ 和本机的一样（\(p.entries.count) 条）")
+        }
+        var notes: [String] = []
+        if fm.fileExists(atPath: target.path) {
+            if let prev = previous, let mod = modDate(target), mod > prev.downloaded.addingTimeInterval(2) {
+                notes.append("⚠️ 本机的在上次下载后被改过，已一起备份")
+            } else if previous == nil {
+                notes.append("第一次从云端更新")
+            }
+            guard let backup = backupGlossaryLocal() else {
+                return (false, "⚠️ 无法备份本机的 glossary-local.csv，没有替换")
+            }
+            notes.append("旧的备份为 backups/\(backup)")
+        }
+        do {
+            try data.write(to: target, options: .atomic)
+        } catch {
+            return (false, "⚠️ 无法写入 glossary-local.csv：\(error.localizedDescription)")
+        }
+        var msg = "✅ 已更新 glossary-local.csv（\(p.entries.count) 条"
+        if !p.problems.isEmpty { msg += "，\(p.problems.count) 行看不懂" }
+        msg += "）"
+        if !notes.isEmpty { msg += "；" + notes.joined(separator: "；") }
+        return (true, msg)
+    }
+
+    /// 把 glossary-local.csv 复制到 backups/glossary-local-yyyyMMdd-HHmmss.csv，只留最近 10 份；返回备份的文件名
+    func backupGlossaryLocal() -> String? {
+        let fm = FileManager.default
+        let dir = baseDir.appendingPathComponent("backups", isDirectory: true)
+        do { try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil) } catch { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyyMMdd-HHmmss"
+        let name = "glossary-local-\(f.string(from: Date())).csv"
+        let dest = dir.appendingPathComponent(name)
+        try? fm.removeItem(at: dest)
+        do { try fm.copyItem(at: glossaryLocalURL, to: dest) } catch { return nil }
+        if let names = try? fm.contentsOfDirectory(atPath: dir.path) {
+            let olds = names.filter { $0.hasPrefix("glossary-local-") && $0.hasSuffix(".csv") }.sorted()
+            for n in olds.dropLast(10) { try? fm.removeItem(at: dir.appendingPathComponent(n)) }
+        }
+        return name
     }
 
     /// 用 TextEdit 打开（csv 用 Numbers 打开再保存会变成 .numbers）
@@ -6592,7 +6735,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             if let d = try? JSONSerialization.data(withJSONObject: r.state, options: [.prettyPrinted, .sortedKeys]) {
                 try? d.write(to: stateURL, options: .atomic)
             }
-            DispatchQueue.main.async { self.uploadFinished(r, reason: reason, wait: wait) }
+            // 不用 DispatchQueue.main：到点自动退出时 NSApp.terminate 是在一个主队列 block 里调用的，
+            // 等待上传（terminateLater）期间主队列一直被占着，排进去的 block 永远轮不到 → 卡住不退出。
+            // RunLoop.main.perform 走 run loop，等待期间也会执行。
+            RunLoop.main.perform(inModes: [.common]) { self.uploadFinished(r, reason: reason, wait: wait) }
         }
     }
 
@@ -6969,6 +7115,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             addInfo(gm, "今日术语：" + shown + (g.todayTerms.count > 12 ? " 等 \(g.todayTerms.count) 个" : ""))
         }
         if gdriveReady && cfg.glossary.fromGoogleDrive, let st = gdriveStatus["terms"] { addInfo(gm, "Google Drive 今日术语：\(st)") }
+        if uploadReady && cfg.glossary.localFromGoogleDrive, let st = gdriveStatus["glossaryLocal"] {
+            addInfo(gm, "Google Drive 教会术语表：\(st)")
+        }
         if !glossaryProblems.isEmpty { addInfo(gm, "⚠️ 术语表有 \(glossaryProblems.count) 行看不懂（详见日志）") }
         addAction(gm, nil, "打开教会术语表 glossary-local.csv", #selector(menuOpenGlossary))
         if let t = scan.terms { addAction(gm, nil, "打开今日术语 \(t.lastPathComponent)", #selector(menuOpenTerms)) }
@@ -7126,6 +7275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     @objc func menuGDriveFetch() {
         startGDriveFetch(pdfKeys(), force: true, reason: "手动重新下载", announce: true)
         startTermsFetch()
+        startGlossaryLocalFetch()
     }
     @objc func menuGDriveOpen() {
         if let u = URL(string: "https://drive.google.com/drive/folders/\(cfg.gdrive.folderId)") { NSWorkspace.shared.open(u) }
