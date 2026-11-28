@@ -120,7 +120,7 @@
     "color": "#ffffff"
   },
 
-  "_glossary说明": "术语表（只对本机识别有效）。files：术语表文件（在 Presenter 文件夹里，前面的优先）：glossary-local.csv 是教会自己的（牧者同工、团契等，不放进仓库），glossary-bible.csv 是圣经书卷/人名/地名/神学用语，glossary.csv 是一般用语（与圣经和本教会无关）；没有的文件会跳过。beforeTranslation：翻译前把术语换成固定的译名。fuzzy：读音相同的自动纠正，today = 只对今日术语，all = 对所有术语（容易改错，不建议），off = 不做。fuzzyMinLength：几个字以上的词才做读音纠正。pdfTerms：今天 PDF 里出现的术语和“讲员：xxx”这类名字算今日术语。termsFile：今日术语文件的名字规则（放在 Presenter 文件夹或下载文件夹）。fromGoogleDrive：也从 Google Drive 文件夹下载 terms-yyyymmdd（Google 表格 / Google 文档 / csv / txt）。改术语表文件后不用重开 Presenter，几秒内自动生效。",
+  "_glossary说明": "术语表（只对本机识别有效）。files：术语表文件（在 Presenter 文件夹里，前面的优先）：glossary-local.csv 是教会自己的（牧者同工、团契等，不放进仓库），glossary-bible.csv 是圣经书卷/人名/地名/神学用语，glossary.csv 是一般用语（与圣经和本教会无关）；没有的文件会跳过。beforeTranslation：翻译前把术语换成固定的译名。fuzzy：读音相同的自动纠正，today = 只对今日术语，all = 对所有术语（容易改错，不建议），off = 不做。fuzzyMinLength：几个字以上的词才做读音纠正。pdfTerms：今天 PDF 里出现的术语和“讲员：xxx”这类名字算今日术语。termsFile：今日术语文件的名字规则（放在 Presenter 文件夹或下载文件夹）。fromGoogleDrive：也从 Google Drive 文件夹下载 terms-yyyymmdd（Google 表格 / Google 文档 / csv / txt）。localFromGoogleDrive：从上传记录用的那个 Google Drive 文件夹（最上层）下载教会术语表（Google 表格，标题 glossary-local；或上传的 glossary-local.csv），经同一个 Apps Script 网页应用（upload.url / token），启动时、PDF 开始前、菜单“从 Google Drive 重新下载”时检查；云端改过才下载，检查合格后替换 Presenter 文件夹里的 glossary-local.csv，旧的备份到 backups/（留最近 10 份）；云端没有这个文件就什么都不做。改术语表文件后不用重开 Presenter，几秒内自动生效。",
   "glossary": {
     "enabled": true,
     "files": ["glossary-local.csv", "glossary-bible.csv", "glossary.csv"],
@@ -129,7 +129,8 @@
     "fuzzyMinLength": 3,
     "pdfTerms": true,
     "termsFile": "^terms-{date}\\.(csv|txt)$",
-    "fromGoogleDrive": true
+    "fromGoogleDrive": true,
+    "localFromGoogleDrive": true
   },
 
   "_screen说明": "一般留空（自动选外接屏）。接了多块外接屏时，填投影屏名字里的几个字。",
