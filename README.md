@@ -152,7 +152,7 @@ Google Cloud 里的应用要设为“正式版”，否则 7 天后失效），�
 ### 上传记录到 Google Drive（另一个专用文件夹）
 
 Presenter 退出前把 `transcripts/` 里的字幕记录和 `presenter.log` 上传到 Google Drive 的一个专用文件夹（**不是**放 PDF 的那个），在家里也能看、复查。
-接收端是你自己 Google 账号里的一个小 Apps Script（代码在 `tools/presenter-upload.gs`）：Air 上不存任何 Google 密码或密钥，只有一个“只能往这个文件夹写”的网址和暗号。泄露了别人最多能往文件夹里塞文件，不能读、不能删；在脚本属性里换个暗号就作废。
+接收端是你自己 Google 账号里的一个小 Apps Script（代码在 `tools/presenter-upload.gs`）：Air 上不存任何 Google 密码或密钥，只有一个网址和暗号：只能往这个文件夹的子文件夹里写，只能读最上层的教会术语表 `glossary-local`，别的都不能读、不能删。泄露了别人最多能往子文件夹里塞文件、看到教会术语表；在脚本属性里换个暗号就作废。
 
 **一次性设置（约 15 分钟）**
 1. Google Drive 新建文件夹（例如“Presenter 记录”），复制网址里 `folders/` 后面那一串（FOLDER_ID）。
@@ -168,7 +168,14 @@ Presenter 退出前把 `transcripts/` 里的字幕记录和 `presenter.log` 上�
    ```
 7. 写进 `config-local.json`：`"upload": { "url": "网页应用网址", "token": "你的暗号" }`。
 
+8. 编辑器上方的函数选 `authorize` › 运行，按提示允许（读取 Drive 和 Google 表格，读教会术语表要用）。
+
 改了脚本：部署 › 管理部署 › ✏️ › 版本选“新版本”（网址不变）。换暗号：改脚本属性 `TOKEN`，再改 `config-local.json`。
+
+**读教会术语表**（v2.5 (10) 起）：同一个脚本也负责把文件夹最上层的 Google 表格 `glossary-local` 交给直播机（见第五节“3. 术语表”）。从旧版本升级：把新的 `tools/presenter-upload.gs` 整个贴进 `Code.gs` › 保存 › 运行一次 `authorize` › 部署 › 管理部署 › ✏️ › 新版本。测试（应返回 `{"ok":true,"found":true,…}`；还没建表格时是 `"found":false`）：
+```bash
+curl -sL -H 'Content-Type: application/json' -d "{\"token\":\"$TOKEN\",\"action\":\"read\",\"name\":\"glossary-local\"}" "$URL" | head -c 300
+```
 
 **什么时候上传、传什么**
 - 退出前（到 quit 时间、`⌃⌥Esc`、菜单退出）：先把快捷键报告、Kaleo 最后几句等写完，再上传，屏幕上显示“正在上传…”，最多等 60 秒（`upload.quitWaitSeconds`），超时也照样退出。
@@ -279,6 +286,12 @@ Air 自己从 **Maono ProStudio 2x2 Lite**（和 OBS 同一个输入，互不影
 - `glossary.csv`：一般用语（与圣经和本教会无关，例如本地地名），优先级最低；升级时可以直接覆盖。
 - 用 **TextEdit** 编辑（菜单 › 实时翻译 › 术语表和字幕记录 › 打开教会术语表，打开的是 `glossary-local.csv`）。不要用 Numbers 打开再保存，会变成 `.numbers` 文件。也可以用 Excel 编辑后“另存为 CSV UTF-8”。
 - **保存后几秒内自动生效**，不用重开 Presenter（正在识别时，下一句开始用新的术语表）。
+- **在别的电脑上改、直播机自动更新**：在**上传记录用的那个 Google Drive 文件夹**（第三节“上传记录到 Google Drive”，不是放 Slides 的那个）的最上层建一个 **Google 表格**，标题 `glossary-local`，格式和下面一样（A 列中文、B 列英文、C 列常被识别成……，第一行可以是“中文,英文,…”标题）。第一次可以把现有的 `glossary-local.csv` 导入进去：Google 表格 › 文件 › 导入 › 上传 › 替换当前工作表。
+  - 经上传用的同一个 Apps Script 读取（`upload.url` / `token`），所以 Apps Script 要是新版本，见第三节“读教会术语表”。
+  - 直播机检查的时间：启动时、每个 PDF 开始前几分钟、菜单“从 Google Drive 重新下载”。云端改过才下载。
+  - 下载后先检查：读不出来、一条术语都没有、看不懂的行比术语还多，就**不替换**，菜单和日志里显示 ⚠️。合格就把本机旧的复制到 `backups/glossary-local-时间.csv`（留最近 10 份），再替换。
+  - **以云端为准**：在直播机上直接改过 `glossary-local.csv` 的话，下次云端更新时会被替换（改的内容在 `backups/` 里，日志会提醒）。所以有了云端表格以后，就只改云端的。
+  - 只有表格的第一个工作表会被下载。也可以上传一个 `glossary-local.csv` 文件代替表格（两个都有时用最新的）。不想用：`config.json` 的 `glossary.localFromGoogleDrive` 改成 `false`，或者云端不放这个表格。
 
 每行一个词，用逗号分开：
 
