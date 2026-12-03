@@ -42,14 +42,30 @@ func writeLog(_ message: String) {
     f.locale = Locale(identifier: "en_US_POSIX")
     f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
     let data = Data("[\(f.string(from: Date()))] \(message)\n".utf8)
-    FileHandle.standardError.write(data)
+    try? FileHandle.standardError.write(contentsOf: data)
     guard let url = logFileURL else { return }
+    appendToFile(data, url)
+}
+
+/// 在文件末尾追加；文件不存在就新建。磁盘满等写不进去时只返回 false。
+/// 不要用旧的 FileHandle.write(_:) / seekToEndOfFile()：它们写不进去时抛 Objective-C 异常，Swift 接不住，程序会崩溃或卡住
+@discardableResult
+func appendToFile(_ data: Data, _ url: URL) -> Bool {
     if let h = try? FileHandle(forWritingTo: url) {
-        h.seekToEndOfFile()
-        h.write(data)
-        h.closeFile()
-    } else {
-        try? data.write(to: url)
+        defer { try? h.close() }
+        do {
+            try h.seekToEnd()
+            try h.write(contentsOf: data)
+            return true
+        } catch {
+            return false
+        }
+    }
+    do {
+        try data.write(to: url)
+        return true
+    } catch {
+        return false
     }
 }
 
@@ -307,6 +323,15 @@ struct PresenterConfig {
     var glossary = GlossaryConfig()
     var obs = OBSCaptionConfig()
     var upload = UploadConfig()
+    var disk = DiskConfig()
+}
+
+/// 磁盘剩余空间提醒：磁盘满了 macOS 会暂停 Presenter（2026-11-29 直播时发生过），OBS 也录不下去
+struct DiskConfig {
+    var warnGB: Double = 15             // 低于这个数：内建屏橙色提醒（每 15 分钟再提醒一次）
+    var criticalGB: Double = 5          // 低于这个数：红色提醒（每分钟一次）
+    var checkSeconds: Double = 60       // 多久检查一次
+    var recordingFolder = "~/Movies"    // OBS 录像所在的文件夹（提醒里显示它占了多少）；空 = 不显示
 }
 
 enum Scene: Equatable {
@@ -551,8 +576,8 @@ func runProcess(_ exe: URL, _ args: [String], timeout: TimeInterval) -> ProcResu
     do {
         try p.run()
     } catch {
-        outH.closeFile()
-        errH.closeFile()
+        try? outH.close()
+        try? errH.close()
         return ProcResult(status: -1, out: Data(), err: "无法运行 \(exe.path)：\(error.localizedDescription)", timedOut: false)
     }
     let deadline = Date().addingTimeInterval(timeout)
@@ -566,8 +591,8 @@ func runProcess(_ exe: URL, _ args: [String], timeout: TimeInterval) -> ProcResu
         Thread.sleep(forTimeInterval: 0.1)
     }
     p.waitUntilExit()
-    outH.closeFile()
-    errH.closeFile()
+    try? outH.close()
+    try? errH.close()
     let out = (try? Data(contentsOf: outURL)) ?? Data()
     let err = (try? String(contentsOf: errURL, encoding: .utf8)) ?? ""
     return ProcResult(status: p.terminationStatus, out: out, err: err, timedOut: timedOut)
@@ -583,8 +608,8 @@ func parseRcloneTime(_ s: String) -> Date? {
 
 func isPDFFile(_ url: URL) -> Bool {
     guard let h = try? FileHandle(forReadingFrom: url) else { return false }
-    defer { h.closeFile() }
-    let head = h.readData(ofLength: 5)
+    defer { try? h.close() }
+    guard let head = try? h.read(upToCount: 5) else { return false }
     return head.count == 5 && String(data: head, encoding: .ascii) == "%PDF-"
 }
 
@@ -1138,10 +1163,13 @@ final class HUD {
     private var lastText = ""
     private let background: NSColor
     private let font: NSFont
+    private let topOffset: CGFloat
 
-    init(background: NSColor, fontSize: CGFloat) {
+    /// topOffset：离屏幕上边多远（几个提示框同时出现时错开）
+    init(background: NSColor, fontSize: CGFloat, topOffset: CGFloat = 30) {
         self.background = background
         self.font = NSFont.systemFont(ofSize: fontSize)
+        self.topOffset = topOffset
     }
 
     var isVisible: Bool {
@@ -1160,7 +1188,7 @@ final class HUD {
         let pad: CGFloat = 20
         let labelSize = NSSize(width: ceil(rect.width) + 10, height: ceil(rect.height) + 6)
         let size = NSSize(width: labelSize.width + pad * 2, height: labelSize.height + pad * 2)
-        let frame = NSRect(x: (vf.midX - size.width / 2).rounded(), y: (vf.maxY - size.height - 30).rounded(),
+        let frame = NSRect(x: (vf.midX - size.width / 2).rounded(), y: (vf.maxY - size.height - topOffset).rounded(),
                            width: size.width, height: size.height)
         let p: NSPanel
         let l: NSTextField
@@ -3724,6 +3752,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     let warnHUD = HUD(background: NSColor(calibratedRed: 0.78, green: 0.33, blue: 0.0, alpha: 0.96), fontSize: 17)
     var launchHUDShown = false
 
+    // 磁盘剩余空间（提醒框放低一点，不和延长提醒重叠）
+    let diskWarnHUD = HUD(background: NSColor(calibratedRed: 0.78, green: 0.33, blue: 0.0, alpha: 0.96), fontSize: 17, topOffset: 170)
+    let diskCriticalHUD = HUD(background: NSColor(calibratedRed: 0.75, green: 0.05, blue: 0.05, alpha: 0.97), fontSize: 19, topOffset: 170)
+    var diskLevel = 0                   // 0 正常；1 偏低（< warnGB）；2 严重（< criticalGB）
+    var diskFreeGB: Double?
+    var lastDiskCheck = Date.distantPast
+    var lastDiskHUD = Date.distantPast
+    var recordingFolderGB: Double?
+    var recordingSizeBusy = false
+
     // Google Drive
     let gdriveQueue = DispatchQueue(label: "local.presenter.gdrive")
     var noGDrive = false
@@ -4164,6 +4202,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             }
         }
         if let v = obj["hotkeyStats"] as? Bool { cfg.hotkeyStats = v }
+        if let d = obj["disk"] as? [String: Any] {
+            if let v = d["warnGB"] as? Double, v >= 0 { cfg.disk.warnGB = v }
+            if let v = d["criticalGB"] as? Double, v >= 0 { cfg.disk.criticalGB = v }
+            if let v = d["checkSeconds"] as? Double, v >= 10 { cfg.disk.checkSeconds = v }
+            if let v = d["recordingFolder"] as? String { cfg.disk.recordingFolder = v.trimmingCharacters(in: .whitespaces) }
+        }
         if let v = obj["nextSundayOn"] as? [String] {
             cfg.nextSundayOn = []
             for d in v {
@@ -6028,14 +6072,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     func appendTranscript(_ s: String, to url: URL) {
         guard cfg.caption.apple.saveTranscript else { return }
         try? FileManager.default.createDirectory(at: transcriptFolder, withIntermediateDirectories: true, attributes: nil)
-        let data = Data(s.utf8)
-        if let h = try? FileHandle(forWritingTo: url) {
-            h.seekToEndOfFile()
-            h.write(data)
-            h.closeFile()
-        } else {
-            try? data.write(to: url)
-        }
+        appendToFile(Data(s.utf8), url)
     }
 
     func handleRecord(_ r: CaptionRecord) {
@@ -6532,14 +6569,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         var line = "\(f.string(from: now)),\(action.rawValue),\(combo.replacingOccurrences(of: ",", with: " ")),\(name),\(hotkeyMode)\n"
         let url = hotkeyUsageURL
         if !FileManager.default.fileExists(atPath: url.path) { line = "date,time,action,key,name,mode\n" + line }
-        let data = Data(line.utf8)
-        if let h = try? FileHandle(forWritingTo: url) {
-            h.seekToEndOfFile()
-            h.write(data)
-            h.closeFile()
-        } else {
-            try? data.write(to: url)
-        }
+        appendToFile(Data(line.utf8), url)
     }
 
     /// 在日志里写某一天的快捷键使用报告：每 5 分钟一格，各快捷键次数，再加总计。
@@ -6806,8 +6836,92 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         statusItem.menu = menu
     }
 
+    // MARK: 磁盘剩余空间
+
+    /// 磁盘剩余空间（GB，按 1000 算，和“访达”显示的一样）。用实际空闲的空间，不算系统“可清除”的部分
+    func freeDiskGB() -> Double? {
+        let url = FileManager.default.homeDirectoryForCurrentUser
+        guard let v = try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity else { return nil }
+        return Double(v) / 1e9
+    }
+
+    func gbText(_ gb: Double) -> String {
+        return gb < 10 ? String(format: "%.1f GB", gb) : String(format: "%.0f GB", gb)
+    }
+
+    var recordingFolderURL: URL? {
+        let p = cfg.disk.recordingFolder
+        return p.isEmpty ? nil : expandPath(p, base: baseDir)
+    }
+
+    /// 后台算 OBS 录像文件夹占了多少（只在空间偏低时算，算完更新提醒）
+    func measureRecordingFolder() {
+        guard let dir = recordingFolderURL, !recordingSizeBusy else { return }
+        recordingSizeBusy = true
+        DispatchQueue.global(qos: .utility).async {
+            var total: Int64 = 0
+            let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .isRegularFileKey]
+            if let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) {
+                for case let u as URL in e {
+                    guard let v = try? u.resourceValues(forKeys: Set(keys)), v.isRegularFile == true else { continue }
+                    total += Int64(v.totalFileAllocatedSize ?? 0)
+                }
+            }
+            DispatchQueue.main.async {
+                self.recordingSizeBusy = false
+                self.recordingFolderGB = Double(total) / 1e9
+                writeLog("\(dir.path) 占用 \(self.gbText(Double(total) / 1e9))")
+            }
+        }
+    }
+
+    func diskMessage(_ free: Double) -> String {
+        var where_ = "旧的 OBS 录像"
+        if let dir = recordingFolderURL {
+            let shown = dir.path.replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~")
+            where_ += "（\(shown)" + (recordingFolderGB.map { " 共 \(gbText($0))" } ?? "") + "）"
+        }
+        if diskLevel == 2 {
+            return "🛑 磁盘只剩 \(gbText(free))！\n马上删除或搬走\(where_)。\n磁盘满了 macOS 会暂停 Presenter，OBS 也录不下去。"
+        }
+        return "⚠️ 磁盘只剩 \(gbText(free))（低于 \(gbText(cfg.disk.warnGB))）\n请清理\(where_)，每周新的录像约 10 GB。\n清理后这个提醒自动消失。"
+    }
+
+    /// 每分钟查一次磁盘剩余空间：偏低橙色提醒（每 15 分钟一次），严重红色提醒（每分钟一次）。只提醒，不删任何文件
+    func checkDisk(force: Bool = false) {
+        let now = Date()
+        guard force || now.timeIntervalSince(lastDiskCheck) >= cfg.disk.checkSeconds else { return }
+        lastDiskCheck = now
+        guard let free = freeDiskGB() else { return }
+        diskFreeGB = free
+        let level = free < cfg.disk.criticalGB ? 2 : (free < cfg.disk.warnGB ? 1 : 0)
+        let old = diskLevel
+        diskLevel = level
+        if level != old {
+            if level == 0 {
+                writeLog("磁盘剩余 \(gbText(free))：恢复正常")
+            } else {
+                writeLog("⚠️ 磁盘只剩 \(gbText(free))（低于 \(gbText(level == 2 ? cfg.disk.criticalGB : cfg.disk.warnGB))）")
+                measureRecordingFolder()
+            }
+        }
+        if level == 0 {
+            diskWarnHUD.hide()
+            diskCriticalHUD.hide()
+            return
+        }
+        let again: TimeInterval = level == 2 ? 60 : 900
+        if level > old || now.timeIntervalSince(lastDiskHUD) >= again {
+            lastDiskHUD = now
+            let hud = level == 2 ? diskCriticalHUD : diskWarnHUD
+            (level == 2 ? diskWarnHUD : diskCriticalHUD).hide()
+            hud.show(diskMessage(free), on: builtInScreen(), seconds: level == 2 ? 40 : 20)
+        }
+    }
+
     func periodicChecks() {
         requestScan()
+        checkDisk()
         let noScreen = !testMode && targetScreen() == nil
         if noScreen != noScreenWarn {
             noScreenWarn = noScreen
@@ -6830,7 +6944,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     }
 
     var hasWarning: Bool {
-        if hotkeyProblems > 0 || !problems.isEmpty || noScreenWarn { return true }
+        if hotkeyProblems > 0 || !problems.isEmpty || noScreenWarn || diskLevel > 0 { return true }
         if gdriveStatus.values.contains(where: { $0.hasPrefix("⚠️") }) { return true }
         if scan.checked && !scan.readable { return true }
         return upcomingPDFMissing()
@@ -7043,6 +7157,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             addInfo(menu, testMode ? "投影屏：未检测到（测试模式用小窗预览）" : "投影屏：⚠️ 未检测到（需要“扩展”模式，不要镜像）")
         }
         for p in problems { addInfo(menu, "⚠️ \(p)") }
+        if let free = diskFreeGB {
+            addInfo(menu, (diskLevel > 0 ? "磁盘：⚠️ 只剩 " : "磁盘：✅ 剩余 ") + gbText(free)
+                    + (diskLevel > 0 ? "（低于 \(gbText(diskLevel == 2 ? cfg.disk.criticalGB : cfg.disk.warnGB))，请清理旧的 OBS 录像）" : ""))
+        }
         menu.addItem(NSMenuItem.separator())
 
         addAction(menu, .extend, "延长当前画面 +\(durationText(extendStep))", #selector(menuExtend))
@@ -7326,6 +7444,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
 
     func logSummary() {
         writeLog("显示器：" + NSScreen.screens.map { screenLabel($0) }.joined(separator: "，"))
+        writeLog("磁盘剩余：" + (freeDiskGB().map { gbText($0) } ?? "未知")
+                 + "（低于 \(gbText(cfg.disk.warnGB)) 橙色提醒，低于 \(gbText(cfg.disk.criticalGB)) 红色提醒）")
         if let s = targetScreen() {
             writeLog("投影屏：\(screenLabel(s))")
         }
