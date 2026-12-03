@@ -134,6 +134,7 @@ cd ~/Presenter
 - [ ] 投影上看一遍两个 PDF 的页面和顺序
 - [ ] `~/Presenter/presenter.sh autostart status` 显示周日的自动启动时间
 - [ ] Air 接电源、不合盖；锁屏时间设长或永不
+- [ ] 磁盘剩余空间至少 **15 GB**（菜单栏图标里看“磁盘”一行；每周新的本地录像约 10–11 GB）。不够就删除或搬走旧的 OBS 录像（`~/Movies`，“影片”文件夹）
 - [ ] 想保险：再手动放一份 PDF 到“下载”，作为备份
 
 ## 四、主日当天
@@ -146,6 +147,7 @@ cd ~/Presenter
 - [ ] 投影仪已接好，是“扩展显示器”
 - [ ] Maono ProStudio 2x2 Lite 已接好（OBS 和本机识别都用它）
 - [ ] Air 已联网（Google Drive 下载、Kaleo 需要）
+- [ ] 内建屏上没有橙色/红色的“磁盘只剩 … GB”提醒（有的话先清理旧录像）
 
 **按时间顺序**
 
@@ -345,6 +347,8 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | 接了多块外接屏，画面上了另一块 | 自动选屏选错 | `config.json` 的 `screenName` 填投影屏名字里的几个字 |
 | 快捷键没反应 | 和 OBS 或其他软件（Rectangle、Magnet）冲突，没启用 | 菜单 › 快捷键 看哪个没启用；在 `config.json` 的 `hotkeys` 里换一个 |
 | `zsh: permission denied: ./Presenter.app` | `.app` 不能直接运行 | 用 `./presenter.sh test …` 或 `open Presenter.app --args …` |
+| 直播中画面卡住不动（2026-11-29 发生过） | 磁盘满了，macOS 暂停了 Presenter（系统日志里有 `No space left on device`） | 终端里删掉几个旧的 OBS 录像（`~/Movies`）腾出空间，再 `./presenter.sh stop`、`./presenter.sh start`。平时：周六检查剩余空间至少 15 GB；Presenter 低于 15 GB 橙色提醒、低于 5 GB 红色提醒 |
+| 内建屏上方橙色/红色“磁盘只剩 … GB” | 磁盘空间不够（多半是 OBS 录像） | 删除或搬走旧录像，几十秒内提醒自动消失；提醒线在 `config.json` 的 `disk` |
 
 **PDF 和 Google Drive**
 
@@ -456,6 +460,8 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | `caption.apple.backgroundTranscribe` | `true` | 启动时就打开后台识别并记录（`⌃⌥M` 随时开关） |
 | `transcripts.files` / `default` | 星期天 9:15–10:25 `{pdf1}_{date}`、10:30–12:10 `Worship_{date}` / `transcript_{date}_{hour}` | 字幕记录按时段分文件：`days`（sun…sat，不写 = 每天）、`from`、`to`（不含）、`name`；都不符合用 `default` |
 | `hotkeyStats` | `true` | 快捷键使用记到 `hotkey-usage.csv`，退出前在日志里写报告 |
+| `disk.warnGB` / `criticalGB` | `15` / `5` | 磁盘剩余低于这两个数：内建屏橙色提醒（每 15 分钟一次）/ 红色提醒（每分钟一次）；只提醒，不删文件 |
+| `disk.checkSeconds` / `recordingFolder` | `60` / `~/Movies` | 多久查一次；OBS 录像的文件夹（提醒里显示它占了多少） |
 | `caption.apple.autoPunctuation` / `pauseComma` / `pausePeriod` | `zh` / 0.3 / 0.8 | 按停顿补标点：`zh` 只对普通话 / `all` / `off`；停顿几秒补逗号、句号 |
 | `glossary.enabled` / `files` | `true` / glossary-local.csv、glossary-bible.csv、glossary.csv | 术语表开关和文件（前面的优先） |
 | `glossary.beforeTranslation` | `true` | 翻译前把术语换成译名 |
