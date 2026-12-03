@@ -549,6 +549,12 @@ cd ~/Presenter
 用翻页笔（多数发送 PageDown/PageUp）：在 `next` 里加 `"pagedown"`，`prev` 里加 `"pageup"`。
 macOS 15 起不允许只用 Option（⌥）或 Option+Shift 的全局快捷键，组合里请带上 ctrl 或 cmd。
 
+**磁盘剩余空间提醒**（`config.json` 的 `disk`）：磁盘满了 macOS 会暂停 Presenter（2026-11-29 直播时画面卡住，系统日志里大量 `No space left on device`），OBS 也录不下去。Presenter 每分钟查一次剩余空间：
+- 低于 15 GB（`warnGB`）：内建屏上方弹橙色提醒，每 15 分钟一次；低于 5 GB（`criticalGB`）：红色提醒，每分钟一次。提醒里写着 OBS 录像文件夹（`recordingFolder`，默认 `~/Movies`）占了多少。清理后自动消失。
+- 菜单栏图标里有“磁盘：剩余 … GB”一行，不够时菜单栏图标标 ⚠️；日志开头记着当时的剩余空间。
+- 只提醒，**不会删任何文件**。每周新的本地录像约 10–11 GB，周六检查时至少留 15 GB。
+- 另外，Presenter 写日志、字幕记录、`hotkey-usage.csv` 时，磁盘满了只是这一行写不进去，不会再让程序崩溃或卡住（旧的 `FileHandle.write` 写不进去时会抛出 Objective-C 异常）。
+
 **快捷键使用统计**（`config.json` 的 `hotkeyStats`，默认 `true`）：
 - 每按一次快捷键，在 Presenter 文件夹的 `hotkey-usage.csv` 里记一行：`date,time,action,key,name,mode`（`mode`：`live` 正式 / `test` 测试模式）。所有日子都在这一个文件里，可以用 Excel / Numbers 打开做透视表，看不同时段各快捷键的使用频率。只记快捷键，菜单里点的不算。
 - Presenter 退出前（到 `quit` 时间、按 `⌃⌥Esc`、菜单退出都算），在 `presenter.log` 里写当天的报告：每 5 分钟一格（只列按过的格），每列一个动作，再加总计；下面是动作名的中文说明和各按键的次数。同一天重开过 Presenter 的话，报告是全天累计；测试模式只统计测试模式的按键。
