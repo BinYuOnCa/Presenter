@@ -160,7 +160,8 @@ cd ~/Presenter
 3. **09:10 欢迎页 → 09:12 主日学 PDF**：用 `⌃⌥→` / `⌃⌥←` 翻页（焦点在 OBS 也有效）。需要提前显示 PDF 按 `⌃⌥P`。
 4. **10:17 橙色提醒**：“60 秒后关闭主日学”。还没讲完就按 `⌃⌥E` 延长 2 分钟，可以连按；不操作就 10:18 照常切换。延长后提前结束按 `⌃⌥R` 恢复按时间表。
 5. **10:18 欢迎页 → 10:21 时钟 → 10:28:30 倒计时 → 10:30 敬拜 PDF**：自动。敬拜 PDF 10:26 会再从 Google Drive 检查一次新版。
-6. **敬拜期间**：翻页同上；需要时 `⌃⌥B` 黑屏，再按一次恢复。
+6. **敬拜期间**：翻页同上；需要时 `⌃⌥B` 黑屏，再按一次恢复。翻到“请会众打开圣经”“本周背诵经文”或有 `#识别开始#` 的页，后台识别自动打开（内建屏有提示）；往前翻到“回应诗歌”等结束页 10 秒后自动关闭。讲道中往回翻（回看经文、上一首诗歌）不会关。
+   - 要跳到某一页：菜单栏图标 › **跳到…** › 点那一页。
 7. **第一个主日 10:40 字幕条自动出现在投影和 OBS 直播画面上**（详见第五节）：
    - `⌃⌥T` 显示/隐藏（例如某页没留白）
    - `⌃⌥S` 在 Kaleo 和本机识别之间切换
@@ -289,7 +290,7 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | 本机识别 | 只显示译文 | `⌃⌥Y` |
 | 本机识别 | 只显示原文 | `⌃⌥O` |
 | 本机识别 | 整句翻译开/关 | `⌃⌥J` |
-| 本机识别 | 后台识别并记录 开/关（默认启动就开；不管字幕来源、是否显示；字幕来源是 Kaleo 时 Kaleo 文字另存 `*_Kaleo.txt`） | `⌃⌥M` |
+| 本机识别 | 后台识别并记录 开/关（启动时默认不开；有识别标记时翻到标记页自动开关；不管字幕来源、是否显示；字幕来源是 Kaleo 时 Kaleo 文字另存 `*_Kaleo.txt`） | `⌃⌥M` |
 | 程序 | 退出 Presenter | `⌃⌥Esc` |
 
 - 启动时会读取 OBS 的快捷键设置；和 OBS 或其他软件冲突的组合不会启用，菜单栏标 ⚠️，菜单 › 快捷键 里可以看到哪个没启用。
@@ -347,7 +348,7 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | 接了多块外接屏，画面上了另一块 | 自动选屏选错 | `config.json` 的 `screenName` 填投影屏名字里的几个字 |
 | 快捷键没反应 | 和 OBS 或其他软件（Rectangle、Magnet）冲突，没启用 | 菜单 › 快捷键 看哪个没启用；在 `config.json` 的 `hotkeys` 里换一个 |
 | `zsh: permission denied: ./Presenter.app` | `.app` 不能直接运行 | 用 `./presenter.sh test …` 或 `open Presenter.app --args …` |
-| 直播中画面卡住不动（2026-11-29 发生过） | 磁盘满了，macOS 暂停了 Presenter（系统日志里有 `No space left on device`） | 终端里删掉几个旧的 OBS 录像（`~/Movies`）腾出空间，再 `./presenter.sh stop`、`./presenter.sh start`。平时：周六检查剩余空间至少 15 GB；Presenter 低于 15 GB 橙色提醒、低于 5 GB 红色提醒 |
+| 直播中画面卡住不动（2026-11-29 发生过） | 磁盘满了，macOS 暂停了 Presenter（系统日志里有 `No space left on device`） | 终端里删掉几个旧的 OBS 录像（`~/Movies`）腾出空间，再 `~/Presenter/presenter.sh restart`（5 秒内没退出会强制结束）。重开后 PDF 自动回到原来那页；要换页用菜单 › 跳到…。平时：周六检查剩余空间至少 15 GB；Presenter 低于 15 GB 橙色提醒、低于 5 GB 红色提醒 |
 | 内建屏上方橙色/红色“磁盘只剩 … GB” | 磁盘空间不够（多半是 OBS 录像） | 删除或搬走旧录像，几十秒内提醒自动消失；提醒线在 `config.json` 的 `disk` |
 
 **PDF 和 Google Drive**
@@ -412,7 +413,7 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | `--nogdrive` | 这次不从 Google Drive 下载 |
 | `--caption` / `--nocaption` | 不管哪天都显示 / 不显示实时翻译 |
 | `--apple` / `--kaleo` | 这次用本机识别 / Kaleo 作字幕来源 |
-| `--nobackground` | 这次启动不打开后台识别 |
+| `--nobackground` | 这次启动不打开后台识别（启动时不开，翻到识别标记页也不自动开） |
 | `--input "MacBook"` | 这次用哪个音频输入（名字包含即可；`""` = 系统默认） |
 | `--channel 1` | 只用第 1 路输入（0 = 混合） |
 | `--lang en` | 这次识别英语（`zh` = 普通话） |
@@ -457,7 +458,9 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | `caption.apple.sentenceMode` / `sentenceMaxSeconds` / `sentencePauseSeconds` | `true` / 7 / 1.2 | 整句翻译、最多等几秒、停顿几秒算一句 |
 | `caption.apple.translationQuality` | `high` | `high` = 高保真，`fast` = 快速 |
 | `caption.apple.saveTranscript` | `true` | 保存字幕记录到 `transcripts/` |
-| `caption.apple.backgroundTranscribe` | `true` | 启动时就打开后台识别并记录（`⌃⌥M` 随时开关） |
+| `caption.apple.backgroundTranscribe` | `false` | 启动时就打开后台识别并记录（`⌃⌥M` 随时开关） |
+| `caption.apple.transcribeStart` / `transcribeStop` | `#识别开始#`、请会众打开圣经、本周背诵经文 / `#识别结束#`、完全的奉献(生 459-1/4)、赞美之泉 (领1-91) 让赞美飞揚、回应诗歌 | PDF 某页有这些词：翻到这页自动打开 / 关闭后台识别（不看空格标点、不分繁简） |
+| `caption.apple.transcribeStopDelay` | `10` | 往前翻到结束页后再识别几秒才关闭（这期间翻回来就不关；往回翻出识别范围不关） |
 | `transcripts.files` / `default` | 星期天 9:15–10:25 `{pdf1}_{date}`、10:30–12:10 `Worship_{date}` / `transcript_{date}_{hour}` | 字幕记录按时段分文件：`days`（sun…sat，不写 = 每天）、`from`、`to`（不含）、`name`；都不符合用 `default` |
 | `hotkeyStats` | `true` | 快捷键使用记到 `hotkey-usage.csv`，退出前在日志里写报告 |
 | `disk.warnGB` / `criticalGB` | `15` / `5` | 磁盘剩余低于这两个数：内建屏橙色提醒（每 15 分钟一次）/ 红色提醒（每分钟一次）；只提醒，不删文件 |

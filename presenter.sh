@@ -3,8 +3,9 @@
 #
 #   ./presenter.sh test [日期] [参数…]   彩排（测试模式）。日期：tomorrow（明天）或 20261122；
 #                                       其他参数原样传给 Presenter，例如 --apple --pdftime 300
-#   ./presenter.sh start                 正式启动（和自动启动一样）
-#   ./presenter.sh stop                  退出 Presenter
+#   ./presenter.sh start                 正式启动（和自动启动一样）；已经在运行就先退出再启动
+#   ./presenter.sh restart               退出再启动（卡住时用；重开后自动回到原来那页 PDF）
+#   ./presenter.sh stop                  退出 Presenter（5 秒没退出就强制结束）
 #   ./presenter.sh autostart on [09:09] [sun|mon|…|daily]   用 crontab 定时自动启动（默认每周日 09:09）
 #   ./presenter.sh autostart off|status  取消 / 查看自动启动
 #   ./presenter.sh update                从 GitHub 的 release 分支更新到最新版本
@@ -21,13 +22,19 @@ TAG="# Presenter-autostart"
 REPO_URL="${PRESENTER_REPO:-https://github.com/BinYuOnCa/Presenter.git}"
 BRANCH="${PRESENTER_BRANCH:-release}"
 
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
 need_app() { [ -d "$APP" ] || { echo "❌ 找不到 $APP"; exit 1; }; }
 running() { pgrep -x Presenter >/dev/null 2>&1; }
 stop_app() {
   if running; then
     /usr/bin/killall Presenter 2>/dev/null || true
     for _ in 1 2 3 4 5; do running || break; sleep 1; done
+    # 被 macOS 暂停的程序（例如磁盘满时）收不到普通的退出信号：强制结束
+    if running; then
+      echo "⚠️ Presenter 5 秒内没有退出，强制结束"
+      /usr/bin/killall -KILL Presenter 2>/dev/null || true
+      for _ in 1 2 3; do running || break; sleep 1; done
+    fi
   fi
 }
 
@@ -147,8 +154,8 @@ case "$cmd" in
     echo "▶ 彩排：open Presenter.app --args ${args[*]} $*"
     /usr/bin/open "$APP" --args "${args[@]}" "$@"
     ;;
-  start)
-    need_app; stop_app; /usr/bin/open -g "$APP"; echo "✅ 已启动" ;;
+  start|restart)
+    need_app; stop_app; /usr/bin/open -g "$APP"; echo "✅ 已启动（正在显示的 PDF 会回到重开前那一页）" ;;
   stop)
     stop_app; echo "✅ 已退出" ;;
   autostart)

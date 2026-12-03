@@ -6,6 +6,7 @@ cron.log
 hotkey-usage.csv
 upload-state.json
 gdrive-state.json
+page-state.json
 backups/
 transcripts/
 caption-dump-*

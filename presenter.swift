@@ -47,6 +47,87 @@ func writeLog(_ message: String) {
     appendToFile(data, url)
 }
 
+extension Array {
+    subscript(safe i: Int) -> Element? {
+        return i >= 0 && i < count ? self[i] : nil
+    }
+}
+
+// MARK: - 幻灯片：每页的标题、识别开始/结束标记
+
+/// 比对用：兼容字符规范化（PDF 取出的文字常有“⽂”“⼼”这种康熙部首字符，NFKC 后变回“文”“心”；全角也变半角）、
+/// 繁体→简体、小写，只留文字和数字（PDF 取文字时常丢掉括号等标点，所以标点、空白都不比）
+func slideNorm(_ s: String) -> String {
+    var t = s.precomposedStringWithCompatibilityMapping
+    t = t.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? t
+    return String(t.lowercased().filter { $0.isLetter || $0.isNumber })
+}
+
+struct SlideInfo {
+    let url: URL
+    let mod: Date?
+    var titles: [String] = []                               // 每页第一行文字（“跳到…”菜单用）
+    var marks: [Int: (on: Bool, word: String)] = [:]        // 页序号（从 0 算）→ 开始 / 结束标记
+    var both: [Int] = []                                    // 同时有开始词和结束词（多半是聚会程序页），不算标记
+    var on: [Bool] = []                                     // 每一页在不在识别范围里
+
+    var hasMarks: Bool { return !marks.isEmpty }
+
+    /// 识别范围，例如“第 23–40 页、第 45 页起到最后”
+    var rangesText: String {
+        var parts: [String] = []
+        var i = 0
+        while i < on.count {
+            guard on[i] else { i += 1; continue }
+            var j = i
+            while j + 1 < on.count && on[j + 1] { j += 1 }
+            if j == on.count - 1 {
+                parts.append("第 \(i + 1) 页起到最后")      // 后面没有“结束”标记
+            } else {
+                parts.append(i == j ? "第 \(i + 1) 页" : "第 \(i + 1)–\(j + 1) 页")
+            }
+            i = j + 1
+        }
+        return parts.isEmpty ? "（没有）" : parts.joined(separator: "、")
+    }
+}
+
+/// 读 PDF 每一页的文字（在后台线程运行）：标题 + 识别标记
+func readSlides(_ url: URL, mod: Date?, start: [String], stop: [String]) -> SlideInfo {
+    var info = SlideInfo(url: url, mod: mod)
+    guard let doc = PDFDocument(url: url), !(doc.isLocked && !doc.unlock(withPassword: "")) else { return info }
+    let startN = start.map { (word: $0, n: slideNorm($0)) }.filter { !$0.n.isEmpty }
+    let stopN = stop.map { (word: $0, n: slideNorm($0)) }.filter { !$0.n.isEmpty }
+    let markerWords = Set((start + stop).filter { $0.hasPrefix("#") })     // 标题里去掉 #识别开始# 这种专门的标记
+    var state = false
+    for i in 0..<doc.pageCount {
+        let text = (doc.page(at: i)?.string ?? "").precomposedStringWithCompatibilityMapping
+        // 标题：第一行文字（不算 #…# 标记）
+        var title = ""
+        for line in text.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {
+            var l = String(line).trimmingCharacters(in: .whitespaces)
+            for w in markerWords { l = l.replacingOccurrences(of: w, with: "") }
+            l = l.trimmingCharacters(in: .whitespaces)
+            if !l.isEmpty { title = l; break }
+        }
+        info.titles.append(title.count > 30 ? String(title.prefix(30)) + "…" : title)
+        let n = slideNorm(text)
+        let s = startN.first { n.contains($0.n) }
+        let e = stopN.first { n.contains($0.n) }
+        if s != nil && e != nil {
+            info.both.append(i)
+        } else if let s = s {
+            info.marks[i] = (true, s.word)
+            state = true
+        } else if let e = e {
+            info.marks[i] = (false, e.word)
+            state = false
+        }
+        info.on.append(state)
+    }
+    return info
+}
+
 /// 在文件末尾追加；文件不存在就新建。磁盘满等写不进去时只返回 false。
 /// 不要用旧的 FileHandle.write(_:) / seekToEndOfFile()：它们写不进去时抛 Objective-C 异常，Swift 接不住，程序会崩溃或卡住
 @discardableResult
@@ -229,7 +310,12 @@ struct AppleCaptionConfig {
     var autoPunctuation = "zh"          // 按停顿补标点：zh（只对普通话）| all | off
     var pauseComma: Double = 0.3        // 停顿几秒补逗号
     var pausePeriod: Double = 0.8       // 停顿几秒补句号
-    var backgroundTranscribe = true     // 启动时就打开“后台识别并记录”（⌃⌥M 随时开关）
+    var backgroundTranscribe = false    // 启动时就打开“后台识别并记录”（⌃⌥M 随时开关）
+    // 按幻灯片自动开关后台识别：PDF 某一页的文字里有这些词 = 从这页开始识别 / 到这页停止识别
+    // （比对时不看空格、全角半角、繁简体）。当天 PDF 里没有这些词就不自动开关
+    var transcribeStart: [String] = ["#识别开始#", "请会众打开圣经", "本周背诵经文"]
+    var transcribeStop: [String] = ["#识别结束#", "完全的奉献(生 459-1/4)", "赞美之泉 (领1-91) 让赞美飞揚", "回应诗歌"]
+    var transcribeStopDelay: Double = 10    // 翻到“结束”那页后再识别几秒才停（别切掉最后一句；这期间翻回来就不停）
 }
 
 struct GlossaryConfig {
@@ -2345,7 +2431,8 @@ final class CaptionGlossary {
 func extractPDFText(_ url: URL) -> String {
     guard let doc = PDFDocument(url: url) else { return "" }
     if doc.isLocked && !doc.unlock(withPassword: "") { return "" }
-    return doc.string ?? ""
+    // NFKC：PDF 取出的文字常有“⽂”“⼼”这种康熙部首字符（看起来一样，比对却对不上术语），变回普通的字
+    return (doc.string ?? "").precomposedStringWithCompatibilityMapping
 }
 
 /// PDF 里“讲员：王约翰牧师”这类行里的名字
@@ -3684,6 +3771,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     var badFiles = Set<String>()
     var pdfShownKey: String?
     var lastPages: [String: (index: Int, at: Date)] = [:]   // 关闭 PDF 时停在第几页（手动重新打开时回到这页）
+    // 每页的标题和识别标记（后台读出）
+    var slideInfo: [String: SlideInfo] = [:]
+    var slideBusy = Set<String>()
+    var slideWant: Bool?                // 按标记，上次应不应该识别（变了才动作）
+    var slideStopAt: Date?              // 翻到“结束”页后，到这个时间才停
+    var slideRange: (key: String, start: Int, end: Int)?   // 现在在哪一段识别范围里（往回翻到它前面时照样识别）
+    var slideBackPage: Int?
+    // 停在第几页（存到 page-state.json；Presenter 重开后回到这一页）
+    var savedPages: [String: [String: Any]] = [:]
+    var resumeTried = Set<String>()
 
     // 界面
     var panel: StagePanel!
@@ -3883,9 +3980,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             problems.append("本机识别需要 macOS 26，并用 Xcode 26 编译；字幕来源已改用 Kaleo")
             captionSource = "kaleo"
         }
-        // 后台识别并记录：默认一启动就打开（caption.apple.backgroundTranscribe；--nobackground 这次不开）
+        // 后台识别并记录：caption.apple.backgroundTranscribe = true 时一启动就打开（默认关；--nobackground 这次不开）；
+        // 当天 PDF 里有识别标记时，按幻灯片自动开关（slideTranscribeTick）
         backgroundTranscribe = cfg.caption.apple.backgroundTranscribe && !noBackgroundArg
             && recognizer != nil && cfg.caption.apple.saveTranscript
+        loadSavedPages()
 
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .idleDisplaySleepDisabled, .idleSystemSleepDisabled, .latencyCritical],
@@ -4151,6 +4250,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
                 if let v = a["pauseComma"] as? Double, v >= 0.1, v <= 3 { cfg.caption.apple.pauseComma = v }
                 if let v = a["pausePeriod"] as? Double, v >= 0.2, v <= 5 { cfg.caption.apple.pausePeriod = v }
                 if let v = a["backgroundTranscribe"] as? Bool { cfg.caption.apple.backgroundTranscribe = v }
+                if let v = a["transcribeStart"] as? [String] { cfg.caption.apple.transcribeStart = v.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty } }
+                if let v = a["transcribeStop"] as? [String] { cfg.caption.apple.transcribeStop = v.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty } }
+                if let v = a["transcribeStopDelay"] as? Double, v >= 0, v <= 600 { cfg.caption.apple.transcribeStopDelay = v }
             }
             if let v = c["marginPercent"] as? Double, v >= 0, v <= 30 { cfg.caption.marginPercent = v }
             if let v = c["textSelector"] as? String { cfg.caption.textSelector = v.trimmingCharacters(in: .whitespaces) }
@@ -4834,6 +4936,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         let now = appNow()
         tickCount &+= 1
         if tickCount % 40 == 0 { periodicChecks() }  // 约每 2 秒
+        if tickCount % 10 == 0 {                     // 约每 0.5 秒：记下停在第几页；按幻灯片标记开关后台识别
+            savePageIfChanged()
+            slideTranscribeTick(now)
+        }
 
         if let u = holdUntil, now >= u {
             holdUntil = nil
@@ -5047,6 +5153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             rebuildGlossary(first ? "载入" : "文件有变化，重新载入", announce: !first)
         }
         updatePDFTexts()
+        updateSlideInfo()
         if !launchHUDShown { showLaunchHUD() }
     }
 
@@ -5091,11 +5198,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         guard let doc = loadDoc(key) else { return false }
         if pdfView.document !== doc { pdfView.document = doc }
         var target = 0
+        var resumed = false
         if restore, let lp = lastPages[key], appNow().timeIntervalSince(lp.at) < 900 {
             target = max(0, min(lp.index, doc.pageCount - 1))
+        } else if !resumeTried.contains(key) {
+            // 这次启动后第一次显示这个 PDF：Presenter 重开前（3 小时内）正停在这个文件的第几页，就回到那页
+            resumeTried.insert(key)
+            if let p = resumePage(key, doc: doc) {
+                target = p
+                resumed = true
+            }
         }
         if let pg = doc.page(at: target) { pdfView.go(to: pg) }
-        if target > 0 { writeLog("\(pdfName(key))：回到刚才的第 \(target + 1) 页") }
+        if resumed {
+            writeLog("\(pdfName(key))：Presenter 重开前停在第 \(target + 1) 页，回到这一页")
+            infoHUD.show("\(pdfName(key))：回到第 \(target + 1) / \(doc.pageCount) 页（重开前停在这里）\n要从头开始：菜单 › 跳到… › 第 1 页",
+                         on: builtInScreen(), seconds: 8)
+        } else if target > 0 {
+            writeLog("\(pdfName(key))：回到刚才的第 \(target + 1) 页")
+        }
         pdfView.isHidden = false
         pdfShownKey = key
         placePanel()
@@ -6088,11 +6209,188 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         appendTranscript(transcriptBlock(r), to: url)
     }
 
+    // MARK: 幻灯片标记、停在第几页
+
+    /// 今天的 PDF 有新文件：后台读出每页的标题和识别标记
+    func updateSlideInfo() {
+        for key in pdfKeys() {
+            guard let u = scan.matches[key] else { continue }
+            let mod = scan.mods[key]
+            if let old = slideInfo[key], old.url == u, old.mod == mod { continue }
+            if slideBusy.contains(key) { continue }
+            slideBusy.insert(key)
+            let start = cfg.caption.apple.transcribeStart
+            let stop = cfg.caption.apple.transcribeStop
+            textQueue.async {
+                let info = readSlides(u, mod: mod, start: start, stop: stop)
+                DispatchQueue.main.async {
+                    self.slideBusy.remove(key)
+                    self.slideInfo[key] = info
+                    self.slideWant = nil            // 标记可能变了：下次按现在的页重新判断
+                    self.logSlideMarks(key, info)
+                }
+            }
+        }
+    }
+
+    func logSlideMarks(_ key: String, _ info: SlideInfo) {
+        for i in info.both {
+            writeLog("\(pdfName(key))：第 \(i + 1) 页同时有识别开始和结束的词（多半是聚会程序页），不算标记")
+        }
+        guard info.hasMarks else {
+            writeLog("\(pdfName(key))：没有识别标记")
+            return
+        }
+        let list = info.marks.keys.sorted().map { i -> String in
+            let m = info.marks[i]!
+            return "第 \(i + 1) 页\(m.on ? "开始" : "结束")（\(m.word)）"
+        }
+        writeLog("\(pdfName(key))：识别标记 " + list.joined(separator: "、") + " → 后台识别 \(info.rangesText)")
+    }
+
+    /// 今天的 PDF 里有没有识别标记（有才按幻灯片自动开关）
+    var hasSlideMarks: Bool {
+        return pdfKeys().contains { k in
+            guard let i = slideInfo[k], let u = scan.matches[k] else { return false }
+            return i.url == u && i.hasMarks
+        }
+    }
+
+    /// 正在显示的 PDF 那一页的识别标记信息（当前文件的）
+    func currentSlideInfo() -> (key: String, info: SlideInfo, page: Int)? {
+        guard let key = pdfShownKey, !pdfView.isHidden, let d = pdfView.document, let p = pdfView.currentPage,
+              let c = docCache[key], c.doc === d, let info = slideInfo[key], info.url == c.url, info.mod == c.mod else { return nil }
+        return (key, info, d.index(for: p))
+    }
+
+    /// 按幻灯片标记开关后台识别：翻进识别范围马上开；往前翻到“结束”页、或 PDF 结束（换到欢迎页等）后再过
+    /// transcribeStopDelay 秒关（这期间翻回来就不关）。从识别范围里往回翻到开始页之前（回看经文、上一首诗歌）：照样识别，不关。
+    /// 只在“该不该识别”变了的时候动作，所以中间用 ⌃⌥M 手动开关的，到下一次跨过标记前都照手动的
+    func slideTranscribeTick(_ now: Date) {
+        guard hasSlideMarks, recognizer != nil, !recordingFinished, !noBackgroundArg, cfg.caption.apple.saveTranscript else { return }
+        var want = false
+        var why = ""
+        if let c = currentSlideInfo(), c.page < c.info.on.count {
+            if c.info.on[c.page] {
+                want = true
+                // 记下现在在哪一段识别范围里（往回翻时用）
+                var a = c.page
+                while a > 0 && c.info.on[a - 1] { a -= 1 }
+                var b = c.page
+                while b + 1 < c.info.on.count && c.info.on[b + 1] { b += 1 }
+                slideRange = (c.key, a, b)
+            } else if let r = slideRange, r.key == c.key, c.page < r.start {
+                // 从识别范围里往回翻：讲员多半还在讲，照样识别
+                want = true
+                if slideWant == true && slideBackPage != c.page {
+                    writeLog("按幻灯片标记：往回翻到第 \(c.page + 1) 页（识别范围第 \(r.start + 1)–\(r.end + 1) 页之前），继续识别")
+                }
+                slideBackPage = c.page
+            } else {
+                slideRange = nil
+            }
+            // 找出是哪个标记让它开/关的（最近的前面一个标记）
+            if let i = c.info.marks.keys.filter({ $0 <= c.page }).max(), let m = c.info.marks[i] {
+                why = "\(pdfName(c.key)) 第 \(i + 1) 页：\(m.word)"
+            }
+        } else {
+            why = "现在没有显示 PDF"
+            slideRange = nil
+        }
+        if want && slideStopAt != nil {
+            // 翻到结束页后，在关闭前又翻回来了（例如多按了一下）
+            slideStopAt = nil
+            writeLog("按幻灯片标记：又翻回识别范围，继续识别")
+        }
+        if want != slideWant {
+            let first = slideWant == nil
+            slideWant = want
+            if want {
+                slideStopAt = nil
+                if !backgroundTranscribe { setBackgroundTranscribe(true, why: why) }
+            } else if backgroundTranscribe && !first {
+                // 刚启动、或标记刚读出来时不在范围里：什么都不做（不关掉手动打开的）
+                slideStopAt = now.addingTimeInterval(cfg.caption.apple.transcribeStopDelay)
+                writeLog("按幻灯片标记：\(why)，\(Int(cfg.caption.apple.transcribeStopDelay)) 秒后停止后台识别")
+            }
+        }
+        if let t = slideStopAt, now >= t {
+            slideStopAt = nil
+            if backgroundTranscribe { setBackgroundTranscribe(false, why: why) }
+        }
+    }
+
+    var pageStateURL: URL {
+        return baseDir.appendingPathComponent("page-state.json")
+    }
+
+    func loadSavedPages() {
+        guard let d = try? Data(contentsOf: pageStateURL),
+              let o = (try? JSONSerialization.jsonObject(with: d, options: [])) as? [String: [String: Any]] else { return }
+        savedPages = o
+    }
+
+    /// 翻页了就记下来（哪个文件、第几页、什么时候、是不是测试模式）
+    func savePageIfChanged() {
+        guard let key = pdfShownKey, let d = pdfView.document, let p = pdfView.currentPage,
+              let c = docCache[key], c.doc === d else { return }
+        let idx = d.index(for: p)
+        let modValue = c.mod?.timeIntervalSince1970 ?? 0
+        if let s = savedPages[key], (s["page"] as? Int) == idx, (s["file"] as? String) == c.url.lastPathComponent,
+           (s["mod"] as? Double) == modValue, (s["test"] as? Bool) == testMode { return }
+        savedPages[key] = ["file": c.url.lastPathComponent, "mod": modValue,
+                           "page": idx, "at": Date().timeIntervalSince1970, "test": testMode]
+        if let data = try? JSONSerialization.data(withJSONObject: savedPages, options: [.prettyPrinted]) {
+            try? data.write(to: pageStateURL, options: .atomic)
+        }
+    }
+
+    /// 重开前停在第几页：同一个文件、3 小时内、同是正式或同是测试模式才算；第 1 页不用回
+    func resumePage(_ key: String, doc: PDFDocument) -> Int? {
+        guard let s = savedPages[key], let c = docCache[key], let page = s["page"] as? Int, page > 0,
+              (s["file"] as? String) == c.url.lastPathComponent,
+              abs(((s["mod"] as? Double) ?? -1) - (c.mod?.timeIntervalSince1970 ?? 0)) < 1,
+              (s["test"] as? Bool) == testMode,
+              let at = s["at"] as? Double, Date().timeIntervalSince1970 - at < 3 * 3600 else { return nil }
+        return min(page, doc.pageCount - 1)
+    }
+
+    /// 菜单“跳到…”：点哪页就跳到哪页
+    @objc func menuJumpToPage(_ sender: NSMenuItem) {
+        guard let i = sender.representedObject as? Int, pdfShownKey != nil, let d = pdfView.document,
+              let pg = d.page(at: i) else { return }
+        pdfView.go(to: pg)
+        writeLog("菜单：跳到第 \(i + 1) 页")
+    }
+
+    /// “跳到…”子菜单：正在显示的 PDF 每一页（页码、标题、识别标记）
+    func addJumpMenu(_ menu: NSMenu) {
+        guard let key = pdfShownKey, !pdfView.isHidden, let d = pdfView.document else { return }
+        let cur = pdfView.currentPage.map { d.index(for: $0) } ?? -1
+        let info = currentSlideInfo()?.info
+        let item = NSMenuItem(title: "跳到…（\(pdfName(key))，现在第 \(cur + 1) / \(d.pageCount) 页）", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        for i in 0..<d.pageCount {
+            var t = "\(i + 1)"
+            if let title = info?.titles[safe: i], !title.isEmpty { t += "　" + title }
+            if let m = info?.marks[i] { t += m.on ? "　🎙识别开始" : "　⏹识别结束" }
+            let it = NSMenuItem(title: t, action: #selector(menuJumpToPage(_:)), keyEquivalent: "")
+            it.target = self
+            it.representedObject = i
+            it.state = i == cur ? .on : .off
+            sub.addItem(it)
+        }
+        item.submenu = sub
+        menu.addItem(item)
+    }
+
     // MARK: 后台识别并记录（⌃⌥M）
 
     /// 开：本机识别一直在后台运行，识别结果照常写进字幕记录；字幕来源是 Kaleo 时，Kaleo 网页的文字也记进 *_Kaleo.txt。
     /// 不管实时翻译显示没显示、字幕来源是哪个。关：恢复原来的做法（只在要显示本机识别字幕时识别）
-    func setBackgroundTranscribe(_ on: Bool) {
+    /// why：按幻灯片标记自动开关时的原因（显示在提示里）；nil = 手动（⌃⌥M、菜单）
+    func setBackgroundTranscribe(_ on: Bool, why: String? = nil) {
+        slideStopAt = nil
         if on && recognizer == nil {
             infoHUD.show("后台识别不可用：\(appleStatus)", on: builtInScreen(), seconds: 5)
             return
@@ -6101,7 +6399,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             infoHUD.show("后台识别：config.json 的 caption.apple.saveTranscript 是 false，识别结果不会保存", on: builtInScreen(), seconds: 6)
         }
         backgroundTranscribe = on
-        var msg = "后台识别并记录：" + (on ? "开" : "关")
+        var msg = "后台识别并记录：" + (on ? "开" : "关") + (why.map { "（\($0)）" } ?? "")
         if on {
             msg += captionSource == "kaleo" ? "\n本机识别记到 transcripts/，Kaleo 文字记到 *_Kaleo.txt" : "\n本机识别记到 transcripts/"
         } else {
@@ -7151,6 +7449,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         }
         pdfItem.submenu = pm
         menu.addItem(pdfItem)
+        addJumpMenu(menu)
         if let sc = targetScreen() {
             addInfo(menu, "投影屏：✅ \(screenLabel(sc))")
         } else {
@@ -7221,6 +7520,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         addAction(cm, .showOriginal, "显示：只显示原文", #selector(menuAppleOriginal), on: appleDisplay == "original")
         addAction(cm, .sentenceMode, "整句翻译（一句说完再翻，更准）", #selector(menuSentenceToggle), on: sentenceMode)
         addAction(cm, .transcribe, "后台识别并记录（不管字幕来源和是否显示）", #selector(menuTranscribeToggle), on: backgroundTranscribe)
+        if hasSlideMarks {
+            for k in pdfKeys() {
+                if let i = slideInfo[k], i.hasMarks { addInfo(cm, "　按幻灯片标记自动开关：\(pdfName(k)) \(i.rangesText)") }
+            }
+            if let t = slideStopAt { addInfo(cm, "　\(Int(max(0, t.timeIntervalSinceNow))) 秒后停止后台识别") }
+        } else {
+            addInfo(cm, "　今天的 PDF 里没有识别标记（不自动开关）")
+        }
         addAction(cm, nil, "翻译质量：高保真（Apple Intelligence 可用时）", #selector(menuQualityHigh), on: highFidelity)
         addAction(cm, nil, "翻译质量：快速", #selector(menuQualityFast), on: !highFidelity)
         if let st = recognizer?.translationStats, !st.isEmpty { addInfo(cm, st) }
@@ -7478,6 +7785,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             bg += noBackgroundArg ? "（--nobackground）" : (recognizer == nil ? "（本机识别不可用）" : "（saveTranscript 是 false）")
         }
         writeLog(bg)
+        writeLog("按幻灯片标记自动开关后台识别" + (noBackgroundArg ? "（这次不用：--nobackground）" : "") + "：开始 "
+                 + cfg.caption.apple.transcribeStart.joined(separator: "、") + "；结束 " + cfg.caption.apple.transcribeStop.joined(separator: "、")
+                 + "（结束页后 \(Int(cfg.caption.apple.transcribeStopDelay)) 秒关闭）")
         writeLog("本机识别补标点：" + (cfg.caption.apple.autoPunctuation == "off" ? "关" :
                  "\(cfg.caption.apple.autoPunctuation == "all" ? "普通话和英语" : "普通话")，停顿 \(cfg.caption.apple.pauseComma) 秒补逗号、\(cfg.caption.apple.pausePeriod) 秒补句号"))
         writeLog("字幕左右留白 \(cfg.caption.marginPercent)%；" + (cfg.obs.enabled ? "OBS 字幕页 http://127.0.0.1:\(cfg.obs.port)/caption（\(cfg.obs.visibility == "auto" ? "字幕时段内一直显示" : "跟投影字幕条一起显示/隐藏")）" : "OBS 字幕叠加已关闭"))
