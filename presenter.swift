@@ -55,10 +55,26 @@ extension Array {
 
 // MARK: - 幻灯片：每页的标题、识别开始/结束标记
 
+/// CJK 部首补充区（U+2E80–U+2EFF）的字：PDF 取出的文字里会混进“⻜”（U+2EDC）这种，看起来和“飞”一样，
+/// 但 NFKC 不会把它们变回普通的字，所以用这张表换（只收会被当成整字用的）
+let cjkRadicalSupplement: [UInt32: String] = [0x2E8C: "小", 0x2E8D: "小", 0x2E97: "心", 0x2E9D: "月", 0x2E9F: "母", 0x2EA0: "民", 0x2EA7: "牛", 0x2EA9: "王", 0x2EAB: "目", 0x2EAC: "示", 0x2EAE: "竹", 0x2EB6: "羊", 0x2EB7: "羊", 0x2EBB: "聿", 0x2EBC: "月", 0x2EBD: "臼", 0x2EC1: "虎", 0x2EC4: "西", 0x2EC5: "见", 0x2EC6: "角", 0x2EC7: "角", 0x2EC9: "贝", 0x2ECA: "足", 0x2ECB: "车", 0x2ED1: "長", 0x2ED3: "长", 0x2ED4: "门", 0x2ED5: "阜", 0x2ED7: "雨", 0x2ED8: "青", 0x2ED9: "韦", 0x2EDA: "页", 0x2EDB: "风", 0x2EDC: "飞", 0x2EDD: "食", 0x2EE1: "首", 0x2EE2: "马", 0x2EE3: "骨", 0x2EE4: "鬼", 0x2EE5: "鱼", 0x2EE6: "鸟", 0x2EE7: "卤", 0x2EE8: "麦", 0x2EE9: "黄", 0x2EEA: "黾", 0x2EEC: "齐", 0x2EEE: "齿", 0x2EF0: "龙", 0x2EF3: "龟"]
+
+/// PDF 取出的文字变回普通的字：NFKC（康熙部首“⽂”“⼼”→“文”“心”、全角→半角）+ 部首补充区（“⻜”→“飞”）
+func normalizePDFText(_ s: String) -> String {
+    let t = s.precomposedStringWithCompatibilityMapping
+    guard t.unicodeScalars.contains(where: { $0.value >= 0x2E80 && $0.value <= 0x2EFF }) else { return t }
+    var out = ""
+    out.reserveCapacity(t.count)
+    for u in t.unicodeScalars {
+        if let r = cjkRadicalSupplement[u.value] { out += r } else { out.unicodeScalars.append(u) }
+    }
+    return out
+}
+
 /// 比对用：兼容字符规范化（PDF 取出的文字常有“⽂”“⼼”这种康熙部首字符，NFKC 后变回“文”“心”；全角也变半角）、
 /// 繁体→简体、小写，只留文字和数字（PDF 取文字时常丢掉括号等标点，所以标点、空白都不比）
 func slideNorm(_ s: String) -> String {
-    var t = s.precomposedStringWithCompatibilityMapping
+    var t = normalizePDFText(s)
     t = t.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? t
     return String(t.lowercased().filter { $0.isLetter || $0.isNumber })
 }
@@ -101,7 +117,7 @@ func readSlides(_ url: URL, mod: Date?, start: [String], stop: [String]) -> Slid
     let markerWords = Set((start + stop).filter { $0.hasPrefix("#") })     // 标题里去掉 #识别开始# 这种专门的标记
     var state = false
     for i in 0..<doc.pageCount {
-        let text = (doc.page(at: i)?.string ?? "").precomposedStringWithCompatibilityMapping
+        let text = normalizePDFText(doc.page(at: i)?.string ?? "")
         // 标题：第一行文字（不算 #…# 标记）
         var title = ""
         for line in text.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {
@@ -2432,7 +2448,7 @@ func extractPDFText(_ url: URL) -> String {
     guard let doc = PDFDocument(url: url) else { return "" }
     if doc.isLocked && !doc.unlock(withPassword: "") { return "" }
     // NFKC：PDF 取出的文字常有“⽂”“⼼”这种康熙部首字符（看起来一样，比对却对不上术语），变回普通的字
-    return (doc.string ?? "").precomposedStringWithCompatibilityMapping
+    return normalizePDFText(doc.string ?? "")
 }
 
 /// PDF 里“讲员：王约翰牧师”这类行里的名字
@@ -3889,6 +3905,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     var sentenceMode = true
     var highFidelity = true
     var transcriptHeaderPending = false
+    var recognizerStartWhy = ""         // 这次为什么开始识别（写进字幕记录的开头行）
+    var transcriptSegmentURL: URL?      // 这段识别写到哪个字幕记录文件（停止时在那里写结束行）
+    var backgroundWhy = ""              // 后台识别是怎么打开的（手动 ⌃⌥M / 哪个标记页）
     var backgroundTranscribe = false    // ⌃⌥M：本机识别在后台一直运行并记录（不管字幕来源、是否显示）；启动时按设置打开
     var noBackgroundArg = false         // --nobackground：这次启动不打开后台识别
     let kaleoRecordMerger = SnapshotMerger()   // 记录用（和显示用的 kaleoMerger 分开）
@@ -3984,6 +4003,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         // 当天 PDF 里有识别标记时，按幻灯片自动开关（slideTranscribeTick）
         backgroundTranscribe = cfg.caption.apple.backgroundTranscribe && !noBackgroundArg
             && recognizer != nil && cfg.caption.apple.saveTranscript
+        if backgroundTranscribe { backgroundWhy = "启动时打开（backgroundTranscribe）" }
         loadSavedPages()
 
         activity = ProcessInfo.processInfo.beginActivity(
@@ -4039,7 +4059,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         recordingFinished = true
         applicationWillTerminateHotkeyReport()
         flushKaleo(final: true)
-        recognizer?.stop()
+        stopRecognizer("Presenter 退出")
     }
 
     /// 退出前上传：先把记录写完，再上传（最多等 upload.quitWaitSeconds 秒），然后才真正退出
@@ -5468,22 +5488,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             if needed || backgroundTranscribe {
                 if !r.running {
                     if let retry = r.retryAt, Date() < retry { return }
-                    startRecognizer(needed ? "开始" : "后台识别")
+                    startRecognizer(needed ? "要显示本机识别字幕" : "后台识别（\(backgroundWhy)）")
                 }
                 r.clearIfIdle(after: cfg.caption.apple.clearAfterSeconds)
             } else if r.running {
-                r.stop()
-                writeLog("本机识别：暂停（现在不需要显示字幕）")
+                stopRecognizer("现在不需要显示字幕" + (backgroundWhy.isEmpty ? "" : "，后台识别已关（\(backgroundWhy)）"))
             }
             return
         }
         // 字幕来源是 Kaleo：后台识别开着时，本机识别照样在后台运行（只记录，不显示），Kaleo 网页也一直载入
         if let r = recognizer {
             if backgroundTranscribe {
-                if !r.running, r.retryAt.map({ Date() >= $0 }) ?? true { startRecognizer("后台识别") }
+                if !r.running, r.retryAt.map({ Date() >= $0 }) ?? true { startRecognizer("后台识别（\(backgroundWhy)）") }
                 r.clearIfIdle(after: cfg.caption.apple.clearAfterSeconds)
             } else if r.running {
-                r.stop()
+                stopRecognizer("后台识别已关（\(backgroundWhy)）")
             }
         }
         if let at = kaleoPendingAt, now.timeIntervalSince(at) > 20 { flushKaleo() }
@@ -5701,10 +5720,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             captionFeed.reset()
             refreshCaptionDisplay()
         }
-        writeLog("本机识别：\(why)（\(languageName(appleLanguage))，输入 \(cfg.caption.apple.inputDevice)）")
+        writeLog("本机识别：开始 · \(why)（\(languageName(appleLanguage))，输入 \(cfg.caption.apple.inputDevice)）")
+        recognizerStartWhy = why
         transcriptHeaderPending = true
         r.start(language: appleLanguage, target: appleTargetFor(appleLanguage),
                 device: cfg.caption.apple.inputDevice, channel: cfg.caption.apple.channel)
+    }
+
+    /// 停止本机识别：写日志；这段识别已经写过字幕记录的，在那个文件里写一行结束（复查时一眼看出什么时候停的）
+    func stopRecognizer(_ why: String) {
+        guard let r = recognizer, r.running else { return }
+        r.stop()
+        writeLog("本机识别：停止 · \(why)")
+        if let url = transcriptSegmentURL {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+            appendTranscript("\n===== \(f.string(from: Date())) 本机识别停止：\(why) =====\n", to: url)
+            transcriptSegmentURL = nil
+        }
     }
 
     func captionSourceText() -> String {
@@ -5727,7 +5761,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         captionFeed.reset()
         kaleoMerger.reset()
         if src == "kaleo" {
-            if !backgroundTranscribe { recognizer?.stop() }
+            if !backgroundTranscribe { stopRecognizer("字幕来源换成 Kaleo") }
             kaleoRecordMerger.reset()
             kaleoTail = ""
             if !captionText.isEmpty { kaleoCaption(captionText) }
@@ -6204,6 +6238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             transcriptHeaderPending = false
             if url != lastTranscriptURL { writeLog("字幕记录写入 transcripts/\(url.lastPathComponent)") }
             lastTranscriptURL = url
+            transcriptSegmentURL = url
             appendTranscript(transcriptHeader(), to: url)
         }
         appendTranscript(transcriptBlock(r), to: url)
@@ -6399,7 +6434,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             infoHUD.show("后台识别：config.json 的 caption.apple.saveTranscript 是 false，识别结果不会保存", on: builtInScreen(), seconds: 6)
         }
         backgroundTranscribe = on
-        var msg = "后台识别并记录：" + (on ? "开" : "关") + (why.map { "（\($0)）" } ?? "")
+        backgroundWhy = why ?? "手动"
+        var msg = "后台识别并记录：" + (on ? "开" : "关") + (why.map { "（\($0)）" } ?? "（手动）")
         if on {
             msg += captionSource == "kaleo" ? "\n本机识别记到 transcripts/，Kaleo 文字记到 *_Kaleo.txt" : "\n本机识别记到 transcripts/"
         } else {
@@ -6461,7 +6497,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH:mm:ss"
         let t = appleTargetFor(appleLanguage)
-        var s = "\n===== \(f.string(from: Date())) 本机识别：\(languageName(appleLanguage))"
+        var s = "\n===== \(f.string(from: Date())) 本机识别"
+        if !recognizerStartWhy.isEmpty { s += "（\(recognizerStartWhy)）" }
+        s += "：\(languageName(appleLanguage))"
         s += t.isEmpty ? "，不翻译" : " → \(languageName(t))"
         s += "（\(appleLanguage)→\(t)）"
         s += " · 整句翻译" + (sentenceMode ? "开" : "关")

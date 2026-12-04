@@ -11,6 +11,7 @@
 #   ./presenter.sh update                从 GitHub 的 release 分支更新到最新版本
 #   ./presenter.sh review [20261115]     复查字幕记录（默认最近一天）
 #   ./presenter.sh upload                把字幕记录和日志上传到 Google Drive（不投影，传完退出）
+#   ./presenter.sh asrlog [20261206]     日志里本机识别什么时候开、关，为什么（默认今天）
 #   ./presenter.sh log                   看实时日志（Ctrl+C 结束）
 #
 # 自动启动：到时 Mac 必须开机、已登录且没有锁屏（合盖睡眠时 cron 不会运行，错过不补）。
@@ -22,7 +23,7 @@ TAG="# Presenter-autostart"
 REPO_URL="${PRESENTER_REPO:-https://github.com/BinYuOnCa/Presenter.git}"
 BRANCH="${PRESENTER_BRANCH:-release}"
 
-usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; }
 need_app() { [ -d "$APP" ] || { echo "❌ 找不到 $APP"; exit 1; }; }
 running() { pgrep -x Presenter >/dev/null 2>&1; }
 stop_app() {
@@ -168,6 +169,16 @@ case "$cmd" in
     need_app
     if running; then echo "Presenter 正在运行：用菜单 › 工具 › 上传记录到 Google Drive（退出时也会自动上传）"; exit 1; fi
     /usr/bin/open "$APP" --args --upload "$@" ;;
+  asrlog)
+    d="${1:-$(date +%Y%m%d)}"
+    case "$d" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) echo "用法：./presenter.sh asrlog [20261206]"; exit 1 ;; esac
+    day="${d:0:4}-${d:4:2}-${d:6:2}"
+    [ -f "$DIR/presenter.log" ] || { echo "没有 presenter.log"; exit 1; }
+    echo "== $day 本机识别开关记录（presenter.log）=="
+    grep -E "^\[$day " "$DIR/presenter.log" \
+      | grep -E "Presenter 启动|Presenter 退出|识别标记|没有识别标记|按幻灯片标记|后台识别并记录：|本机识别：(开始|停止)|字幕记录写入" \
+      | sed -E 's/^\[[0-9-]+ ([0-9:]+)\.[0-9]+\]/\1/' || echo "（这一天没有相关记录）"
+    ;;
   log)
     touch "$DIR/presenter.log"; tail -n 50 -f "$DIR/presenter.log" ;;
   *)
