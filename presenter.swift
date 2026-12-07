@@ -237,7 +237,7 @@ func jsString(_ s: String) -> String {
 
 // MARK: - 设置与时间表
 
-struct EventSpec {
+struct EventSpec: Equatable {
     var at: String
     var show: String
 }
@@ -283,6 +283,10 @@ let defaultHotkeys: [String: [String]] = [
     "sentenceMode": ["ctrl+alt+j"],
     "transcribe": ["ctrl+alt+m"],
     "pdfNow": ["ctrl+alt+p"],
+    "obsCaption": ["ctrl+alt+c"],
+    "preview": ["ctrl+alt+v"],
+    "restart": ["ctrl+alt+shift+r"],
+    "reloadConfig": ["ctrl+alt+g"],
     "quit": ["ctrl+alt+escape"],
 ]
 
@@ -294,7 +298,8 @@ func isPDFShow(_ show: String) -> Bool {
 }
 
 /// PDF 在菜单和提示里显示的名字（config.json 的 pdfNames）
-var pdfDisplayNames: [String: String] = ["pdf1": "主日学", "pdf2": "敬拜"]
+let defaultPDFDisplayNames: [String: String] = ["pdf1": "主日学", "pdf2": "敬拜"]
+var pdfDisplayNames = defaultPDFDisplayNames
 
 func pdfName(_ key: String) -> String {
     if let n = pdfDisplayNames[key], !n.isEmpty { return n }
@@ -311,7 +316,7 @@ func showLabel(_ show: String) -> String {
     }
 }
 
-struct AppleCaptionConfig {
+struct AppleCaptionConfig: Equatable {
     var language = "zh-CN"              // 识别语言：zh-CN（普通话）或 en-US（英语）
     var translateTo = "auto"            // auto = 翻成另一种；none = 不翻译
     var inputDevice = ""                // 音频输入设备名字（包含即可）；空 = 系统默认输入
@@ -334,7 +339,7 @@ struct AppleCaptionConfig {
     var transcribeStopDelay: Double = 10    // 翻到“结束”那页后再识别几秒才停（别切掉最后一句；这期间翻回来就不停）
 }
 
-struct GlossaryConfig {
+struct GlossaryConfig: Equatable {
     var enabled = true
     var files: [String] = ["glossary-local.csv", "glossary-bible.csv", "glossary.csv"]   // 前面的优先
     var beforeTranslation = true        // 翻译前把术语换成译名
@@ -346,7 +351,7 @@ struct GlossaryConfig {
     var localFromGoogleDrive = true     // 从 Google Drive 文件夹下载教会术语表（Google 表格 glossary-local），替换本机的 glossary-local.csv
 }
 
-struct CaptionConfig {
+struct CaptionConfig: Equatable {
     var source = "kaleo"                // kaleo（Kaleo 网页）| apple（本机识别 + 翻译）
     var apple = AppleCaptionConfig()
     var url = ""                        // Kaleo 翻译网页，在 config-local.json 的 caption.url 里填
@@ -367,7 +372,7 @@ struct CaptionConfig {
 }
 
 /// OBS 字幕叠加：Presenter 在本机提供一个网页，OBS 用“浏览器”来源加到所有场景上
-struct OBSCaptionConfig {
+struct OBSCaptionConfig: Equatable {
     var enabled = true
     var port = 8765
     var visibility = "same"             // same = 跟投影字幕条一起显示/隐藏；auto = 字幕时段内一直显示（投影上手动隐藏也照样显示）
@@ -377,6 +382,15 @@ struct OBSCaptionConfig {
     var marginPercent: Double = 10      // 左右各留白多少
     var background = "rgba(0,0,0,0.55)"
     var color = "#ffffff"
+}
+
+/// 内建屏上的幻灯片预览（直播操作用）：投影上正在显示 PDF 时，在 Mac 自己的屏幕角落显示上一页、当前页、下一页
+struct PreviewConfig: Equatable {
+    var enabled = true                  // false = 不显示（⌃⌥V 也打不开）
+    var position = "bottomLeft"         // bottomLeft | bottomRight | topLeft | topRight
+    var widthPercent: Double = 20       // 占内建屏宽度的百分比
+    var heightPercent: Double = 67      // 占内建屏高度（不含菜单栏和程序坞）的最大百分比；放不下时自动缩小
+    var showCurrent = true              // 中间也显示投影上的当前页（红框）
 }
 
 /// sun / Sunday / 周日 / 星期天 / 礼拜六 … → 1（星期天）… 7（星期六）；不认识返回 nil
@@ -410,6 +424,7 @@ struct PresenterConfig {
     var events: [EventSpec] = defaultEventSpecs
     var transcriptRules: [[String: Any]] = defaultTranscriptRules
     var transcriptDefault = defaultTranscriptName
+    var autoReloadConfig = true         // 直播中改了 config-local.json / config.json：存盘后自动重新读取（⌃⌥G 随时手动重读）
     var hotkeyStats = true              // 记录每次按快捷键（hotkey-usage.csv），退出前在日志里写报告
     var nextSundayOn: Set<Int> = [6, 7] // 这几天（默认星期五、六）没有今天的文件时，改用接下来那个星期天的文件；空 = 不顺延
     var pdfFolder = "~/Downloads"
@@ -424,12 +439,13 @@ struct PresenterConfig {
     var gdrive = GDriveConfig()
     var glossary = GlossaryConfig()
     var obs = OBSCaptionConfig()
+    var preview = PreviewConfig()
     var upload = UploadConfig()
     var disk = DiskConfig()
 }
 
 /// 磁盘剩余空间提醒：磁盘满了 macOS 会暂停 Presenter（2026-11-29 直播时发生过），OBS 也录不下去
-struct DiskConfig {
+struct DiskConfig: Equatable {
     var warnGB: Double = 15             // 低于这个数：内建屏橙色提醒（每 15 分钟再提醒一次）
     var criticalGB: Double = 5          // 低于这个数：红色提醒（每分钟一次）
     var checkSeconds: Double = 60       // 多久检查一次
@@ -597,7 +613,7 @@ func scanEverything(folder: URL, date: String, rules: [String: NSRegularExpressi
 
 // MARK: - Google Drive（用 rclone 把当天的 Google Slides 导出成 PDF，存到 PDF 文件夹）
 
-struct GDriveConfig {
+struct GDriveConfig: Equatable {
     var enabled = false
     var rclone = ""                     // 空 = 自动找（Presenter 文件夹里的 rclone 优先）
     var remote = "gdrive"               // rclone config 里起的名字（没有用服务账号时）
@@ -824,7 +840,7 @@ func runGDriveJob(_ job: GDriveJob) -> [GDriveOutcome] {
 
 // MARK: - 上传记录到 Google Drive（Apps Script 网页应用接收，见 tools/presenter-upload.gs）
 
-struct UploadConfig {
+struct UploadConfig: Equatable {
     var enabled = true
     var url = ""                        // Apps Script 网页应用网址（写在 config-local.json）
     var token = ""                      // 暗号，和脚本属性 TOKEN 一样（写在 config-local.json）
@@ -950,8 +966,8 @@ struct CachedDoc {
 
 enum HotAction: String, CaseIterable {
     case next, prev, first, last, black, extend, auto, caption, captionSource, captionLanguage
-    case showOriginal, showTranslation, showBoth, sentenceMode, transcribe
-    case pdfNow, welcomeNow, clockNow, countdownNow, quit
+    case showOriginal, showTranslation, showBoth, sentenceMode, transcribe, obsCaption
+    case pdfNow, welcomeNow, clockNow, countdownNow, preview, restart, reloadConfig, quit
 
     var title: String {
         switch self {
@@ -970,10 +986,14 @@ enum HotAction: String, CaseIterable {
         case .showBoth: return "本机识别 原文 + 译文"
         case .sentenceMode: return "本机识别 整句翻译 开/关"
         case .transcribe: return "后台识别并记录 开/关（不管字幕来源和是否显示）"
+        case .obsCaption: return "OBS 字幕 关闭/恢复（只管直播画面，不管投影）"
         case .pdfNow: return "立即显示 PDF（当前或下一个）"
         case .welcomeNow: return "立即显示欢迎页"
         case .clockNow: return "立即显示时钟"
         case .countdownNow: return "立即开始倒计时"
+        case .preview: return "内建屏幻灯片预览 显示/隐藏"
+        case .restart: return "重新启动 Presenter（连按两下；回到原来那页）"
+        case .reloadConfig: return "重新读取设置（config-local.json / config.json，不用重开）"
         case .quit: return "退出 Presenter"
         }
     }
@@ -1345,6 +1365,136 @@ final class HUD {
     }
 }
 
+// MARK: - 内建屏角落的幻灯片预览（上一页 / 投影中 / 下一页；不抢焦点、鼠标穿透）
+
+final class SlidePreview {
+    private var panel: NSPanel?
+    private var slots: [(label: NSTextField, image: NSImageView)] = []
+    private weak var cacheDoc: PDFDocument?
+    private var cache: [Int: NSImage] = [:]
+    private var cacheSize = NSSize.zero
+
+    var isVisible: Bool { return panel?.isVisible ?? false }
+
+    func hide() {
+        panel?.orderOut(nil)
+    }
+
+    /// doc / index：投影上的 PDF 和第几页（从 0 算）；titles：每页标题（可能还没读出来）
+    func show(doc: PDFDocument, index: Int, titles: [String], name: String, black: Bool,
+              cfg: PreviewConfig, on screen: NSScreen) {
+        let count = doc.pageCount
+        guard count > 0, let page = doc.page(at: max(0, min(index, count - 1))) else { return }
+        let n = cfg.showCurrent ? 3 : 2
+        let pad: CGFloat = 6
+        let labelH: CGFloat = 15
+        // 页面比例（16:9 的幻灯片 → 0.5625），按 PDF 的旋转方向
+        var box = page.bounds(for: .cropBox).size
+        if page.rotation % 180 != 0 { box = NSSize(width: box.height, height: box.width) }
+        let ratio = box.width > 0 && box.height > 0 ? box.height / box.width : 0.5625
+        let vf = screen.visibleFrame
+        let maxW = (vf.width * CGFloat(cfg.widthPercent) / 100).rounded()
+        let maxH = (vf.height * CGFloat(cfg.heightPercent) / 100).rounded()
+        var imgW = maxW - pad * 2
+        var imgH = (imgW * ratio).rounded()
+        let fixedH = pad + CGFloat(n) * (labelH + 2 + pad)
+        if fixedH + CGFloat(n) * imgH > maxH {
+            imgH = max(40, ((maxH - fixedH) / CGFloat(n)).rounded(.down))
+            imgW = (imgH / ratio).rounded()
+        }
+        let w = imgW + pad * 2
+        let h = fixedH + CGFloat(n) * imgH
+        let x: CGFloat = cfg.position.hasSuffix("Right") ? vf.maxX - w - 8 : vf.minX + 8
+        let y: CGFloat = cfg.position.hasPrefix("top") ? vf.maxY - h - 8 : vf.minY + 8
+        let frame = NSRect(x: x, y: y, width: w, height: h)
+
+        let p = makePanel(n)
+        if p.frame != frame { p.setFrame(frame, display: false) }
+        // 缩略图：按屏幕像素画，换了文件或大小就重画
+        let scale = screen.backingScaleFactor
+        let px = NSSize(width: imgW * scale, height: imgH * scale)
+        if cacheDoc !== doc || cacheSize != px {
+            cache = [:]
+            cacheDoc = doc
+            cacheSize = px
+        }
+        for k in cache.keys where abs(k - index) > 3 { cache[k] = nil }
+        func thumb(_ i: Int) -> NSImage? {
+            guard i >= 0, i < count else { return nil }
+            if let im = cache[i] { return im }
+            guard let pg = doc.page(at: i) else { return nil }
+            let im = pg.thumbnail(of: px, for: .cropBox)
+            cache[i] = im
+            return im
+        }
+        func title(_ i: Int) -> String {
+            guard let t = titles[safe: i], !t.isEmpty else { return "" }
+            return "  " + t
+        }
+        var rows: [(text: String, image: NSImage?, current: Bool)] = []
+        rows.append((index > 0 ? "上一页 \(index)/\(count)\(title(index - 1))" : "上一页：（已是第一页）", thumb(index - 1), false))
+        if cfg.showCurrent {
+            rows.append(("投影中 \(index + 1)/\(count) · \(name)" + (black ? " · ⬛黑屏中" : ""), thumb(index), true))
+        }
+        rows.append((index + 1 < count ? "下一页 \(index + 2)/\(count)\(title(index + 1))" : "下一页：（已是最后一页）", thumb(index + 1), false))
+
+        // 从上往下排：每一格上面一行字，下面缩略图
+        var top = h - pad
+        for (i, r) in rows.enumerated() where i < slots.count {
+            let s = slots[i]
+            s.label.stringValue = r.text
+            s.label.textColor = r.current ? NSColor(calibratedRed: 1, green: 0.45, blue: 0.4, alpha: 1) : NSColor(white: 0.85, alpha: 1)
+            s.label.frame = NSRect(x: pad, y: top - labelH, width: imgW, height: labelH)
+            top -= labelH + 2
+            s.image.frame = NSRect(x: pad, y: top - imgH, width: imgW, height: imgH)
+            s.image.image = r.image
+            s.image.alphaValue = r.current && black ? 0.35 : 1
+            s.image.layer?.borderWidth = r.current ? 3 : 1
+            s.image.layer?.borderColor = r.current ? NSColor.systemRed.cgColor : NSColor(white: 0.4, alpha: 1).cgColor
+            top -= imgH + pad
+        }
+        if !p.isVisible { p.orderFrontRegardless() }
+    }
+
+    private func makePanel(_ n: Int) -> NSPanel {
+        if let p = panel, slots.count == n { return p }
+        panel?.orderOut(nil)
+        let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 500),
+                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isReleasedWhenClosed = false
+        p.hidesOnDeactivate = false
+        p.level = .floating
+        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        p.ignoresMouseEvents = true
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.animationBehavior = .none
+        let bg = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 500))
+        bg.wantsLayer = true
+        bg.layer?.backgroundColor = NSColor(white: 0.1, alpha: 0.92).cgColor
+        bg.layer?.cornerRadius = 10
+        bg.autoresizingMask = [.width, .height]
+        slots = []
+        for _ in 0..<n {
+            let l = NSTextField(labelWithString: "")
+            l.font = NSFont.systemFont(ofSize: 11, weight: .medium)
+            l.lineBreakMode = .byTruncatingTail
+            l.maximumNumberOfLines = 1
+            let iv = NSImageView(frame: .zero)
+            iv.imageScaling = .scaleProportionallyUpOrDown
+            iv.wantsLayer = true
+            iv.layer?.backgroundColor = NSColor.black.cgColor
+            bg.addSubview(l)
+            bg.addSubview(iv)
+            slots.append((l, iv))
+        }
+        p.contentView = bg
+        panel = p
+        return p
+    }
+}
+
 // MARK: - 内置网页
 
 // stage.html 不存在时用的简易页面
@@ -1613,7 +1763,10 @@ let obsPollJS = #"""
     var s = capState();
     fetch('/state?e=' + s.e + '&a=' + s.a + '&b=' + s.b, { cache: 'no-store' })
       .then(function (r) { return r.json(); })
-      .then(function (d) { fails = 0; capApply(d); setTimeout(poll, 200); })
+      .then(function (d) {
+        if (d.style && typeof OBS_STYLE === 'string' && d.style !== OBS_STYLE) { location.reload(); return; }
+        fails = 0; capApply(d); setTimeout(poll, 200);
+      })
       .catch(function () {
         fails++;
         if (fails > 5) { var b = document.getElementById('band'); if (b) { b.style.opacity = '0'; } }
@@ -1629,6 +1782,17 @@ func cssValue(_ s: String) -> String {
     return String(s.filter { !";{}<>\"\\".contains($0) })
 }
 
+/// OBS 字幕页样式的标记：样式设置改了（重新读取设置后），OBS 里的网页发现标记不同就自己刷新
+func obsStyleTag(_ o: OBSCaptionConfig) -> String {
+    var k = o
+    k.enabled = true
+    k.port = 0
+    k.visibility = ""
+    var h: UInt64 = 1469598103934665603
+    for b in String(describing: k).utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+    return String(h, radix: 16)
+}
+
 func obsCaptionHTML(_ o: OBSCaptionConfig) -> String {
     let band = "#band{position:fixed;left:\(o.marginPercent)%;right:\(o.marginPercent)%;bottom:\(o.bottomPercent)%;"
         + "height:\(o.heightPercent)%;background:\(cssValue(o.background));border-radius:1.2vh;opacity:0;transition:opacity .4s}"
@@ -1637,7 +1801,7 @@ func obsCaptionHTML(_ o: OBSCaptionConfig) -> String {
         + "shadow:'0 0 4px rgba(0,0,0,.85),0 0 1px #000'}"
     return "<!doctype html><html><head><meta charset=\"utf-8\"><title>Presenter 字幕</title><style>" + captionPageCSS + band
         + "</style></head><body><div id=\"band\"><div id=\"box\"></div></div><script>" + captionRendererJS
-        + "\ncapStyle(\(style));\n" + obsPollJS + "</script></body></html>"
+        + "\ncapStyle(\(style));\nvar OBS_STYLE = '\(obsStyleTag(o))';\n" + obsPollJS + "</script></body></html>"
 }
 
 // 注入到翻译网页里的脚本：找出“正在更新的文字列表”，把最新几段文字发给 Presenter
@@ -3753,6 +3917,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     var dirArg: String?
     var dateOverride: Date?
     var timeOffset: TimeInterval = 0   // --at 模拟时间用
+    var holdArg: (index: Int, until: Date)?   // --hold：重新启动前的延长（菜单“重新启动”自动带上）
 
     // 设置
     var cfg = PresenterConfig()
@@ -3831,6 +3996,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     var projectorSent = (e: 0, a: 0, b: 0)      // 投影字幕条已经收到的进度
     var captionPushPending = false
     var captionServer: CaptionServer?
+    var obsHidden = false               // ⌃⌥C：OBS 字幕手动关闭（只管直播画面，投影字幕条照旧）
     var obsLastPoll: Date?
     var sourceRequested = false
     var sourceState = "未载入"
@@ -3864,6 +4030,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     let infoHUD = HUD(background: NSColor(white: 0.08, alpha: 0.92), fontSize: 15)
     let warnHUD = HUD(background: NSColor(calibratedRed: 0.78, green: 0.33, blue: 0.0, alpha: 0.96), fontSize: 17)
     var launchHUDShown = false
+
+    // 内建屏角落的幻灯片预览（⌃⌥V 显示/隐藏）
+    let slidePreview = SlidePreview()
+    var previewOn = true
+    var previewKey = ""
+
+    // 重新启动（菜单，或连按两下 ⌃⌥⇧R）
+    var restartArmedUntil: Date?
+    var restarting = false
 
     // 磁盘剩余空间（提醒框放低一点，不和延长提醒重叠）
     let diskWarnHUD = HUD(background: NSColor(calibratedRed: 0.78, green: 0.33, blue: 0.0, alpha: 0.96), fontSize: 17, topOffset: 170)
@@ -3922,6 +4097,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     var hotkeyDaysSeen: [String] = []                 // 这次运行中按过快捷键的日子（yyyyMMdd）
     var hotkeyDaysReported = Set<String>()
 
+    // 重新读取设置（存盘后自动，或 ⌃⌥G）
+    var fileCfg = PresenterConfig()     // 上次从设置文件读到的（加上启动参数），用来比对这次改了哪些
+    var configProblems: [String] = []   // 上次读设置时发现的问题（重读时换成新的）
+    var configStamp = ""                // 上次读取时设置文件的修改时间
+    var configStampPending: String?     // 发现存盘了：等下一次检查确认写完
+    var configFilesSeen = Set<String>() // 上次读取时有哪些设置文件
+
     // 上传记录到 Google Drive
     let uploadQueue = DispatchQueue(label: "local.presenter.upload")
     var uploadBusy = false
@@ -3965,6 +4147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         writeLog("===== Presenter 启动" + (testMode ? "（测试模式）" : "") + " =====")
         writeLog("工作文件夹：\(baseDir.path)")
 
+        let configProblemsFrom = problems.count
         loadConfig()
         if reviewMode {
             startReviewMode()
@@ -3975,10 +4158,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             startUploadMode()
             return
         }
+        // 设置文件里的原样（applyEvents、validateCaption 会改 cfg）：以后重新读取设置时比对改了哪些
+        var configSnapshot = cfg
+        applyArgOverrides(&configSnapshot)
         applyEvents()
         compileRules()
         validateCaption()
         compileTranscriptRules()
+        rememberConfig(configSnapshot, problemsFrom: configProblemsFrom)
         if let at = atArg {
             let target = dateOn(Calendar.current.startOfDay(for: Date()), at)
             timeOffset = target.timeIntervalSince(Date())
@@ -3987,9 +4174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         computeCaptionDay()
         captionMode = cfg.caption.mode
         captionSource = captionSourceArg ?? cfg.caption.source
-        if let v = inputArg { cfg.caption.apple.inputDevice = v.trimmingCharacters(in: .whitespaces) }
-        if let v = channelArg { cfg.caption.apple.channel = v }
-        if let v = langArg { cfg.caption.apple.language = v }
+        applyArgOverrides(&cfg)
         appleLanguage = cfg.caption.apple.language
         appleDisplay = cfg.caption.apple.display
         sentenceMode = cfg.caption.apple.sentenceMode
@@ -4023,7 +4208,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
                                                           name: NSWorkspace.didWakeNotification, object: nil)
 
         buildTimeline(appNow())
-        lateLaunch = !testMode && sceneForEvent(autoIndex(appNow())) == .quit
+        if let h = holdArg, !testMode, h.index >= 0, h.index < timeline.count, h.until > appNow() {
+            holdIndex = h.index
+            holdUntil = h.until
+            writeLog("重新启动前延长过：\(showLabel(timeline[h.index].show)) 保持到 \(hms(h.until))")
+        }
+        lateLaunch = !testMode && sceneForEvent(baseIndex(appNow())) == .quit
         setupGDrive()
         if gdriveReady && !lateLaunch {
             let lead = cfg.gdrive.recheckBeforeMinutes * 60 + 60
@@ -4064,7 +4254,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
 
     /// 退出前上传：先把记录写完，再上传（最多等 upload.quitWaitSeconds 秒），然后才真正退出
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard !quitUploadDone, !reviewMode, uploadReady, cfg.upload.onQuit else { return .terminateNow }
+        // 重新启动时不上传：直播中不要多等，重开后 launchDelaySeconds 秒会补传
+        guard !quitUploadDone, !reviewMode, !restarting, uploadReady, cfg.upload.onQuit else { return .terminateNow }
         quitUploadDone = true
         finishRecording()
         let wait = cfg.upload.quitWaitSeconds
@@ -4136,6 +4327,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
                 if i + 1 < args.count, !args[i + 1].hasPrefix("--") { reviewArg = value() }
             case "--nobackground":
                 noBackgroundArg = true
+            case "--hold":
+                // 重新启动时带来的“延长”：时间表第几项、延长到什么时候（Unix 秒）
+                if let a = value(), let idx = Int(a), let b = value(), let ts = Double(b) { holdArg = (idx, Date(timeIntervalSince1970: ts)) }
             case "--apple":
                 captionSourceArg = "apple"
             case "--kaleo":
@@ -4304,6 +4498,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             if let v = o["background"] as? String, !v.isEmpty { cfg.obs.background = v }
             if let v = o["color"] as? String, !v.isEmpty { cfg.obs.color = v }
         }
+        if let p = obj["preview"] as? [String: Any] {
+            if let v = p["enabled"] as? Bool { cfg.preview.enabled = v }
+            if let v = p["position"] as? String, ["bottomLeft", "bottomRight", "topLeft", "topRight"].contains(v) { cfg.preview.position = v }
+            if let v = p["widthPercent"] as? Double, v >= 8, v <= 50 { cfg.preview.widthPercent = v }
+            if let v = p["heightPercent"] as? Double, v >= 20, v <= 100 { cfg.preview.heightPercent = v }
+            if let v = p["showCurrent"] as? Bool { cfg.preview.showCurrent = v }
+        }
         if let g = obj["glossary"] as? [String: Any] {
             if let v = g["enabled"] as? Bool { cfg.glossary.enabled = v }
             if let v = g["files"] as? [String] {
@@ -4324,6 +4525,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             }
         }
         if let v = obj["hotkeyStats"] as? Bool { cfg.hotkeyStats = v }
+        if let v = obj["autoReloadConfig"] as? Bool { cfg.autoReloadConfig = v }
         if let d = obj["disk"] as? [String: Any] {
             if let v = d["warnGB"] as? Double, v >= 0 { cfg.disk.warnGB = v }
             if let v = d["criticalGB"] as? Double, v >= 0 { cfg.disk.criticalGB = v }
@@ -4353,8 +4555,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         }
     }
 
-    /// 检查时间表；有错就改用默认时间表
-    func applyEvents() {
+    /// 检查时间表；有错就改用默认时间表。keepOnError（直播中重新读取设置时）：有错就什么都不改，返回 false
+    @discardableResult
+    func applyEvents(keepOnError: Bool = false) -> Bool {
         for k in Array(cfg.pdfPatterns.keys) where stageShows.contains(k) {
             problems.append("pdfs 里不能用“\(k)”这个名字，已忽略")
             cfg.pdfPatterns[k] = nil
@@ -4390,6 +4593,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
                 err = "countdown 后面必须还有一项（倒计时到下一项开始为止）"
             }
         }
+        if let e = err, keepOnError {
+            problems.append(e + "，仍用原来的时间表")
+            writeLog("⚠️ " + e + "，仍用原来的时间表")
+            return false
+        }
         if let e = err {
             problems.append(e + "，已改用默认时间表")
             writeLog("⚠️ " + e + "，已改用默认时间表")
@@ -4397,6 +4605,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             out = defaultEventSpecs.compactMap { s in parseHMS(s.at).map { ValidEvent(t: $0, show: s.show) } }
         }
         validEvents = out
+        return true
     }
 
     func validateCaption() {
@@ -5009,6 +5218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             captionTick(now)
         }
         if tickCount % 10 == 0 { checkEndWarning(now) }
+        previewTick()
         updateStatusTitle(now)
     }
 
@@ -5034,7 +5244,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             showStage("countdown", target: t)
         case .pdf(let key):
             if pdfShownKey != key { closePDF() }
-            if gdriveBusyKeys.contains(key) && cfg.gdrive.waitSeconds > 0 {
+            // 刚启动就在 PDF 时段（例如直播中重新启动）：不等下载，先显示 PDF 文件夹里已有的（回到原来那页）；
+            // 下载到新版本后 gdriveFinished 会换上，停在同一页。只有到点切换到 PDF 时才等下载
+            let launching = !applied
+            if gdriveBusyKeys.contains(key) && cfg.gdrive.waitSeconds > 0 && !launching {
                 // 正在从 Google Drive 下载最新版：先显示前一个画面，下载完马上显示（最多等 waitSeconds 秒）
                 gdriveWaitUntil[key] = appNow().addingTimeInterval(cfg.gdrive.waitSeconds)
                 writeLog("\(pdfName(key))：正在从 Google Drive 下载，最多等 \(Int(cfg.gdrive.waitSeconds)) 秒")
@@ -5643,8 +5856,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             return (status: 200, type: "text/html; charset=utf-8", body: Data(obsCaptionHTML(cfg.obs).utf8))
         case "/state":
             obsLastPoll = Date()
-            let d = captionFeed.delta(epoch: Int(q["e"] ?? "") ?? -1, a: Int(q["a"] ?? "") ?? 0, b: Int(q["b"] ?? "") ?? 0,
+            var d = captionFeed.delta(epoch: Int(q["e"] ?? "") ?? -1, a: Int(q["a"] ?? "") ?? 0, b: Int(q["b"] ?? "") ?? 0,
                                       mode: captionModeFor(appleDisplay), visible: obsVisible())
+            d["style"] = obsStyleTag(cfg.obs)
             let data = (try? JSONSerialization.data(withJSONObject: d, options: [])) ?? Data("{}".utf8)
             return (status: 200, type: "application/json; charset=utf-8", body: data)
         default:
@@ -5654,6 +5868,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
 
     /// OBS 上要不要显示：same = 跟投影字幕条一样；auto = 字幕时段内（或手动打开时）一直显示
     func obsVisible() -> Bool {
+        if obsHidden { return false }
         if cfg.obs.visibility == "auto" {
             return captionVisible || captionAutoVisible(appNow())
         }
@@ -5669,7 +5884,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         } else {
             t += "（OBS 还没连接）"
         }
+        if obsHidden { t += "　·　🚫 手动关闭中" }
         return t
+    }
+
+    /// ⌃⌥C：只关掉 / 恢复直播画面（OBS）上的字幕，投影上的字幕条不受影响。一直有效，到再按一次（或重开 Presenter）为止
+    func setOBSHidden(_ hidden: Bool) {
+        guard cfg.obs.enabled else {
+            infoHUD.show("OBS 字幕叠加没有打开（config.json 的 obs.enabled）", on: builtInScreen(), seconds: 4)
+            return
+        }
+        obsHidden = hidden
+        writeLog(hidden ? "OBS 字幕：手动关闭（投影字幕条照旧）" : "OBS 字幕：恢复")
+        var msg: String
+        if hidden {
+            msg = "OBS 字幕：已关闭（直播画面上不显示，投影照旧）"
+        } else {
+            msg = "OBS 字幕：已恢复" + (obsVisible() ? "，直播画面上显示中" : "（现在没有字幕；字幕出现时直播画面上也会显示）")
+        }
+        if let k = hotkeyLabels[.obsCaption] { msg += "\n再按 \(k) " + (hidden ? "恢复" : "关闭") }
+        infoHUD.show(msg, on: builtInScreen(), seconds: 4)
     }
 
     /// 本机识别：要翻成哪种语言（空 = 不翻译）
@@ -6967,6 +7201,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         case .transcribe:
             setBackgroundTranscribe(!backgroundTranscribe)
             return
+        case .obsCaption:
+            setOBSHidden(!obsHidden)
+            return
+        case .preview:
+            setPreviewOn(!previewOn)
+            return
+        case .reloadConfig:
+            reloadConfig("快捷键")
+            return
+        case .restart:
+            // 防止误按：4 秒内连按两下才重开
+            if let t = restartArmedUntil, Date() < t {
+                restartArmedUntil = nil
+                restartApp("快捷键")
+            } else {
+                restartArmedUntil = Date().addingTimeInterval(4)
+                let k = hotkeyLabels[.restart] ?? "快捷键"
+                infoHUD.show("要重新启动 Presenter 吗？4 秒内再按一次 \(k)\n重开后投影回到现在这一页（约 5 秒）", on: builtInScreen(), seconds: 4)
+            }
+            return
         case .captionLanguage:
             if captionSource != "apple" {
                 infoHUD.show("现在的字幕来源是 Kaleo；先按 \(hotkeyLabels[.captionSource] ?? "菜单") 切换到本机识别", on: builtInScreen(), seconds: 4)
@@ -6999,6 +7253,500 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         }
         tick()
     }
+
+    // MARK: 内建屏幻灯片预览（⌃⌥V）
+
+    /// 预览放在哪块屏：内建屏（不是投影屏时）；没有内建屏（Mac mini）就用投影屏以外的另一块
+    func previewScreen() -> NSScreen? {
+        let target = targetScreen()
+        if let b = NSScreen.screens.first(where: { isBuiltIn($0) }), b != target { return b }
+        return NSScreen.screens.first(where: { $0 != target })
+    }
+
+    /// 每次 tick 调用：投影上正在显示 PDF 就更新预览（页码、黑屏、标题、屏幕有变化才重画），否则隐藏
+    func previewTick() {
+        guard cfg.preview.enabled, previewOn, !restarting, let key = pdfShownKey, !pdfView.isHidden,
+              panel.isVisible, let d = pdfView.document, let p = pdfView.currentPage,
+              let screen = previewScreen() else {
+            if slidePreview.isVisible { slidePreview.hide() }
+            previewKey = ""
+            return
+        }
+        let idx = d.index(for: p)
+        let black = !blackView.isHidden
+        let titles = currentSlideInfo()?.info.titles ?? []
+        let k = "\(ObjectIdentifier(d).hashValue)|\(idx)|\(d.pageCount)|\(black)|\(titles.count)|\(screen.visibleFrame)|\(screen.backingScaleFactor)"
+        if k == previewKey && slidePreview.isVisible { return }
+        previewKey = k
+        slidePreview.show(doc: d, index: idx, titles: titles, name: pdfName(key), black: black, cfg: cfg.preview, on: screen)
+    }
+
+    func setPreviewOn(_ on: Bool) {
+        guard cfg.preview.enabled else {
+            infoHUD.show("幻灯片预览已在 config.json 里关闭（preview.enabled）", on: builtInScreen(), seconds: 4)
+            return
+        }
+        previewOn = on
+        previewKey = ""
+        writeLog(on ? "幻灯片预览：显示" : "幻灯片预览：隐藏")
+        var msg = on ? "幻灯片预览：显示（投影上是 PDF 时出现在屏幕角落）" : "幻灯片预览：隐藏"
+        if let k = hotkeyLabels[.preview] { msg += "\n再按 \(k) " + (on ? "隐藏" : "显示") }
+        infoHUD.show(msg, on: builtInScreen(), seconds: 3)
+        previewTick()
+    }
+
+    // MARK: 重新读取设置（直播中改了 config-local.json，不用重开 Presenter）
+
+    let configFileNames = ["config.json", "config-local.json"]
+
+    /// 两个设置文件的修改时间和大小（变了 = 有人存盘了）
+    func configFilesStamp() -> String {
+        return configFileNames.map { n -> String in
+            guard let a = try? FileManager.default.attributesOfItem(atPath: baseDir.appendingPathComponent(n).path) else { return "-" }
+            let m = (a[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            return "\(m)/\((a[.size] as? NSNumber)?.intValue ?? 0)"
+        }.joined(separator: "|")
+    }
+
+    /// 启动参数 --input / --channel / --lang 优先于设置文件
+    func applyArgOverrides(_ c: inout PresenterConfig) {
+        if let v = inputArg { c.caption.apple.inputDevice = v.trimmingCharacters(in: .whitespaces) }
+        if let v = channelArg { c.caption.apple.channel = v }
+        if let v = langArg { c.caption.apple.language = v }
+    }
+
+    /// 读设置之后记下：文件的样子（下次比对改了什么）、读设置时发现的问题、文件修改时间
+    func rememberConfig(_ snapshot: PresenterConfig, problemsFrom p0: Int) {
+        fileCfg = snapshot
+        configProblems = p0 < problems.count ? Array(problems[p0...]) : []
+        configStamp = configFilesStamp()
+        configStampPending = nil
+        configFilesSeen = Set(configFileNames.filter { FileManager.default.fileExists(atPath: baseDir.appendingPathComponent($0).path) })
+    }
+
+    /// 每 2 秒（periodicChecks）：设置文件存盘了 → 下一次检查时修改时间没再变（确认写完）→ 重新读取
+    func checkConfigFiles() {
+        guard !reviewMode, !restarting, !recordingFinished else { return }
+        let s = configFilesStamp()
+        if s == configStamp {
+            configStampPending = nil
+            return
+        }
+        guard s == configStampPending else {
+            configStampPending = s
+            return
+        }
+        configStampPending = nil
+        if cfg.autoReloadConfig {
+            reloadConfig("设置文件存盘了，自动")
+        } else {
+            configStamp = s
+            let k = hotkeyLabels[.reloadConfig].map { "按 \($0)" } ?? "菜单 › 工具 › 重新读取设置"
+            writeLog("设置文件改了（autoReloadConfig 是 false，没有自动读）")
+            infoHUD.show("设置文件改了：\(k) 生效", on: builtInScreen(), seconds: 6)
+        }
+    }
+
+    /// 设置文件能不能读：nil = 没问题（或没有这个文件）；否则是给人看的原因
+    func configFileError(_ name: String) -> String? {
+        let url = baseDir.appendingPathComponent(name)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return configFilesSeen.contains(name) ? "\(name) 不见了（被删掉或改了名字）" : nil
+        }
+        guard let data = try? Data(contentsOf: url) else { return "\(name) 读不出来" }
+        do {
+            if try JSONSerialization.jsonObject(with: data, options: []) is [String: Any] { return nil }
+            return "\(name) 最外层不是 { … }"
+        } catch {
+            var msg = "\(name) 格式有误"
+            let d = ((error as NSError).userInfo["NSDebugDescription"] as? String) ?? ""
+            if let r = d.range(of: "line [0-9]+", options: .regularExpression) {
+                msg += "（第 \(d[r].dropFirst(5)) 行附近）"
+            }
+            return msg
+        }
+    }
+
+    @objc func menuReloadConfig() { reloadConfig("菜单") }
+
+    /// 重新读取 config.json + config-local.json，和上次读到的比对，改了的设置马上生效；
+    /// 只有少数几项（字幕条透明背景、caption.textSelector）要重新启动才生效。
+    /// 文件格式有误（或 config-local.json 不见了）就什么都不改，仍用原来的设置
+    func reloadConfig(_ why: String) {
+        configStamp = configFilesStamp()
+        configStampPending = nil
+        let errs = configFileNames.compactMap { configFileError($0) }
+        if !errs.isEmpty {
+            writeLog("⚠️ 重新读取设置（\(why)）：" + errs.joined(separator: "；") + "。没有生效，仍用原来的设置")
+            infoHUD.show("⚠️ 设置没有生效，仍用原来的设置\n" + errs.joined(separator: "\n")
+                         + "\n常见原因：引号要英文直引号 \"，每项之间要逗号，最后一项后面不要逗号\n改好存盘后自动再读", on: builtInScreen(), seconds: 12)
+            return
+        }
+        writeLog("===== 重新读取设置（\(why)）=====")
+        let old = fileCfg               // 上次从文件读到的
+        let eff = cfg                   // 正在用的（含菜单里临时改的）
+        let oldNames = pdfDisplayNames
+        let oldValid = validEvents
+        let oldRules = rulePatterns
+        let oldTerms = termsRule?.pattern
+        let oldFallback = fallbackDate
+        problems.removeAll { configProblems.contains($0) }
+        let p0 = problems.count
+        let problemsBefore = Set(problems)
+        var notes: [String] = []        // 其他提示
+        cfg = PresenterConfig()
+        pdfDisplayNames = defaultPDFDisplayNames
+        loadConfig()
+        applyArgOverrides(&cfg)
+        let new = cfg
+        if !applyEvents(keepOnError: true) {
+            cfg.events = eff.events
+            cfg.pdfPatterns = eff.pdfPatterns
+            notes.append("时间表有错（见下面），仍用原来的时间表")
+        }
+        compileRules()
+        captionFrom = nil
+        captionTo = nil
+        validateCaption()
+        computeCaptionDay()
+        compileTranscriptRules()
+        rememberConfig(new, problemsFrom: p0)     // Google Drive 的问题不算（只在 gdrive 改了时重新检查）
+
+        var done: [String] = []         // 已生效
+        var restart: [String] = []      // 要重新启动才生效
+        let ap = new.caption.apple, oap = old.caption.apple
+
+        // 菜单里临时改的，文件里这一项没改：照旧
+        if new.obs.visibility == old.obs.visibility { cfg.obs.visibility = eff.obs.visibility }
+        // 字幕条透明背景要在建窗口时设：透明 ↔ 不透明要重开
+        let newClear = new.caption.background.lowercased() == "transparent"
+        if newClear != (old.caption.background.lowercased() == "transparent") {
+            cfg.caption.background = eff.caption.background
+            restart.append("caption.background（透明 ↔ 不透明）")
+        } else if newClear {
+            cfg.caption.background = eff.caption.background     // 透明（或这台 Mac 不支持透明时换成的黑色）照旧
+        }
+        if new.caption.textSelector != old.caption.textSelector { restart.append("caption.textSelector") }
+
+        // 时间表、PDF 文件名规则、日期格式、PDF 文件夹、今日术语文件规则
+        let fileRulesChanged = new.pdfPatterns != old.pdfPatterns || new.dateFormat != old.dateFormat
+            || new.nextSundayOn != old.nextSundayOn || new.pdfFolder != old.pdfFolder
+            || new.glossary.enabled != old.glossary.enabled || new.glossary.termsFile != old.glossary.termsFile
+        if fileRulesChanged {
+            if rulePatterns != oldRules || termsRule?.pattern != oldTerms || fallbackDate != oldFallback || new.pdfFolder != old.pdfFolder {
+                done.append("PDF 文件夹 / 文件名规则")
+            }
+        }
+        let validKey: ([ValidEvent]) -> [String] = { $0.map { "\(seconds($0.t)) \($0.show)" } }
+        if validKey(validEvents) != validKey(oldValid) {
+            if let w = rebuildTimelineForReload(oldValid: oldValid, eff: eff) {
+                notes.append(w)
+            } else {
+                done.append("时间表")
+            }
+        }
+        if pdfDisplayNames != oldNames { done.append("pdfNames") }
+        if new.extendMinutes != old.extendMinutes || new.warnSeconds != old.warnSeconds || new.warnFor != old.warnFor {
+            done.append("extend")
+        }
+
+        // Google Drive 下载
+        if new.gdrive != old.gdrive {
+            let g = new.gdrive, og = old.gdrive
+            if g.enabled != og.enabled || g.rclone != og.rclone || g.remote != og.remote
+                || g.folderId != og.folderId || g.serviceAccountFile != og.serviceAccountFile {
+                problems.removeAll { $0 == gdriveSetupProblem }
+                gdriveReady = false
+                gdriveSetupProblem = nil
+                gdriveExe = nil
+                setupGDrive()
+            }
+            done.append("gdrive")
+        }
+        if fileRulesChanged || new.gdrive != old.gdrive {
+            rescanNow()
+            if gdriveReady {
+                startGDriveFetch(pdfKeys(), force: false, reason: "设置改了，重新检查", announce: false)
+                startTermsFetch()
+            }
+            // 正在显示的 PDF 换成了别的文件：换上（停在同一页）
+            if let k = pdfShownKey, let u = scan.matches[k], docCache[k]?.url != u { reloadShownPDFKeepingPage() }
+        }
+
+        // 字幕显示时段
+        if new.caption.when != old.caption.when || new.caption.showDuring != old.caption.showDuring
+            || new.caption.from != old.caption.from || new.caption.to != old.caption.to {
+            done.append("字幕时段（caption.when / showDuring / from / to）")
+        }
+        // 字幕条样式
+        let c = new.caption, oc = old.caption
+        if c.heightPercent != oc.heightPercent || c.overlay != oc.overlay {
+            layoutContent()
+            done.append("字幕条大小 / 位置")
+        }
+        if c.color != oc.color || c.background != oc.background || c.lines != oc.lines || c.marginPercent != oc.marginPercent {
+            applyCaptionStyle()
+            done.append("字幕条颜色 / 行数 / 留白")
+        }
+        if c.mode != oc.mode { setCaptionMode(c.mode); done.append("caption.mode") }
+        if c.pageZoom != oc.pageZoom { applySourceMode(); done.append("caption.pageZoom") }
+        if c.url != oc.url {
+            if sourceRequested { loadSource("设置里的网址改了") }
+            done.append("caption.url")
+        }
+        if c.reloadIfStaleMinutes != oc.reloadIfStaleMinutes || ap.clearAfterSeconds != oap.clearAfterSeconds { done.append("caption 其他") }
+        if c.source != oc.source {
+            setCaptionSource(c.source)
+            if captionSource == c.source { done.append("caption.source") } else { notes.append("本机识别不可用，字幕来源仍是 Kaleo") }
+        }
+
+        // 本机识别
+        var restartRecognizer = false
+        if ap.language != oap.language {
+            appleLanguage = ap.language
+            restartRecognizer = true
+            done.append("识别语言 \(languageName(ap.language))")
+        }
+        if ap.translateTo != oap.translateTo { restartRecognizer = true; done.append("translateTo") }
+        if ap.inputDevice != oap.inputDevice || ap.channel != oap.channel {
+            restartRecognizer = true
+            done.append("音频输入 \(ap.inputDevice.isEmpty ? "系统默认" : ap.inputDevice)" + (ap.channel > 0 ? " 第 \(ap.channel) 路" : ""))
+        }
+        if ap.display != oap.display {
+            appleDisplay = ap.display
+            if recognizer?.running == true { transcriptHeaderPending = true }
+            refreshCaptionDisplay()
+            done.append("字幕显示原文/译文")
+        }
+        if ap.sentenceMode != oap.sentenceMode {
+            sentenceMode = ap.sentenceMode
+            recognizer?.sentenceMode = ap.sentenceMode
+            done.append("整句翻译")
+        }
+        if ap.translationQuality != oap.translationQuality {
+            highFidelity = ap.translationQuality != "fast"
+            recognizer?.highFidelity = highFidelity
+            done.append("翻译质量")
+        }
+        if ap.sentenceMaxSeconds != oap.sentenceMaxSeconds || ap.sentencePauseSeconds != oap.sentencePauseSeconds
+            || ap.autoPunctuation != oap.autoPunctuation || ap.pauseComma != oap.pauseComma || ap.pausePeriod != oap.pausePeriod {
+            if let r = recognizer {
+                r.sentenceMaxSeconds = ap.sentenceMaxSeconds
+                r.sentencePause = ap.sentencePauseSeconds
+                r.autoPunctuation = ap.autoPunctuation
+                r.pauseComma = ap.pauseComma
+                r.pausePeriod = ap.pausePeriod
+            }
+            done.append("整句 / 补标点的秒数")
+        }
+        if ap.transcribeStart != oap.transcribeStart || ap.transcribeStop != oap.transcribeStop {
+            slideInfo = [:]
+            slideWant = nil
+            updateSlideInfo()
+            done.append("识别开始/结束标记")
+        }
+        if ap.transcribeStopDelay != oap.transcribeStopDelay || ap.saveTranscript != oap.saveTranscript { done.append("识别记录设置") }
+        if ap.backgroundTranscribe != oap.backgroundTranscribe {
+            notes.append("backgroundTranscribe 只在启动时用；现在要开/关后台识别请按 \(hotkeyLabels[.transcribe] ?? "菜单")")
+        }
+        if restartRecognizer, let r = recognizer, r.running { startRecognizer("设置改了") }
+
+        // OBS 字幕
+        let o = new.obs, oo = old.obs
+        if o.enabled != oo.enabled || o.port != oo.port {
+            captionServer?.stop()
+            captionServer = nil
+            startCaptionServer()
+            done.append(o.enabled ? "OBS 字幕页 http://127.0.0.1:\(o.port)/caption" + (o.port != oo.port ? "（端口改了：OBS 里的网址也要改）" : "") : "OBS 字幕页已关")
+        }
+        if o.lines != oo.lines || o.heightPercent != oo.heightPercent || o.bottomPercent != oo.bottomPercent
+            || o.marginPercent != oo.marginPercent || o.background != oo.background || o.color != oo.color {
+            done.append("OBS 字幕样式（OBS 里的网页几秒内自动刷新）")
+        }
+        if o.visibility != oo.visibility { done.append("obs.visibility") }
+
+        // 其他
+        if new.preview != old.preview {
+            previewKey = ""
+            previewTick()
+            done.append("幻灯片预览")
+        }
+        if new.glossary != old.glossary {
+            rebuildGlossary("设置改了")
+            done.append("术语表设置")
+        }
+        if !transcriptRulesEqual(new.transcriptRules, old.transcriptRules) || new.transcriptDefault != old.transcriptDefault {
+            done.append("字幕记录分文件（下一段识别开始用）")
+        }
+        if new.hotkeys != old.hotkeys {
+            hotKeys.unregisterAll()
+            hotkeyActions = [:]
+            hotkeyCombos = [:]
+            hotkeyLabels = [:]
+            hotkeyReport = []
+            hotkeyProblems = 0
+            setupHotkeys()
+            done.append("快捷键" + (hotkeyProblems > 0 ? "（有 ⚠️，见菜单“快捷键”）" : ""))
+        }
+        if new.screenName != old.screenName {
+            if currentScene.isVisible { placePanel() }
+            layoutContent()
+            done.append("screenName")
+        }
+        if new.disk != old.disk {
+            checkDisk(force: true)
+            done.append("磁盘提醒")
+        }
+        if new.upload != old.upload { done.append("upload") }
+        if new.hotkeyStats != old.hotkeyStats { done.append("hotkeyStats") }
+        if new.autoReloadConfig != old.autoReloadConfig {
+            done.append("autoReloadConfig = \(new.autoReloadConfig)")
+        }
+
+        let newProblems = problems.filter { !problemsBefore.contains($0) }
+        writeLog("重新读取设置：" + (done.isEmpty ? "没有要改的设置" : "已生效 " + done.joined(separator: "、")))
+        for r in restart { writeLog("⚠️ 要重新启动 Presenter 才生效：\(r)") }
+        for n in notes { writeLog("⚠️ " + n) }
+        for p in newProblems { writeLog("⚠️ " + p) }
+
+        var lines: [String] = []
+        if done.isEmpty && restart.isEmpty && notes.isEmpty {
+            lines.append("设置已重新读取：没有要改的设置")
+        } else if !done.isEmpty {
+            lines.append("✅ 设置已生效：" + done.joined(separator: "、"))
+        } else {
+            lines.append("设置已重新读取")
+        }
+        if !restart.isEmpty {
+            lines.append("⚠️ 要重新启动 Presenter 才生效：" + restart.joined(separator: "、")
+                         + (hotkeyLabels[.restart].map { "（4 秒内连按两下 \($0)）" } ?? ""))
+        }
+        lines += notes.map { "⚠️ " + $0 }
+        lines += newProblems.prefix(5).map { "⚠️ " + $0 }
+        infoHUD.show(lines.joined(separator: "\n"), on: builtInScreen(), seconds: restart.isEmpty && notes.isEmpty && newProblems.isEmpty ? 5 : 10)
+        tick()
+    }
+
+    func transcriptRulesEqual(_ a: [[String: Any]], _ b: [[String: Any]]) -> Bool {
+        func text(_ x: [[String: Any]]) -> Data? {
+            return try? JSONSerialization.data(withJSONObject: x, options: [.sortedKeys])
+        }
+        return text(a) == text(b)
+    }
+
+    /// 时间表改了：按新时间表重排今天的时间。延长、手动切换尽量保留（同一个画面）；
+    /// 新时间表里退出时间已经过了的，不换（免得 Presenter 马上退出），返回提示
+    func rebuildTimelineForReload(oldValid: [ValidEvent], eff: PresenterConfig) -> String? {
+        let now = appNow()
+        let oldTimeline = timeline
+        let oldHold = (index: holdIndex, until: holdUntil)
+        let oldManual = (scene: manual, index: manualIndex)
+        let oldChecked = gdriveRechecked
+        func tag(_ e: TimelineEvent) -> String { return "\(e.show)@\(e.at.timeIntervalSince1970)" }
+        let holdShow = holdUntil != nil && holdIndex >= 0 && holdIndex < oldTimeline.count ? oldTimeline[holdIndex].show : nil
+        let manualShow = manual != nil && manualIndex >= 0 && manualIndex < oldTimeline.count ? oldTimeline[manualIndex].show : nil
+        let checkedTags = Set(oldChecked.compactMap { $0 < oldTimeline.count ? tag(oldTimeline[$0]) : nil })
+
+        // 测试模式的时间表从启动时排起：照原来的起点重排
+        if testMode, let first = oldTimeline.first {
+            buildTimeline(first.at.addingTimeInterval(-1.5))
+        } else {
+            buildTimeline(now)
+        }
+        if let hs = holdShow {
+            if let j = timeline.indices.last(where: { timeline[$0].show == hs && timeline[$0].at <= now }) {
+                holdIndex = j
+            } else {
+                holdIndex = -1
+                holdUntil = nil
+                writeLog("新时间表里找不到延长中的“\(showLabel(hs))”，取消延长")
+            }
+        }
+        if let ms = manualShow { manualIndex = manualIndexFor(ms, now: now) }
+        gdriveRechecked = Set(timeline.indices.filter { checkedTags.contains(tag(timeline[$0])) })
+
+        let wasQuit: Bool = { if case .quit = currentScene { return true }; return false }()
+        if !wasQuit, sceneForEvent(baseIndex(now)) == .quit {
+            validEvents = oldValid
+            timeline = oldTimeline
+            holdIndex = oldHold.index
+            holdUntil = oldHold.until
+            manual = oldManual.scene
+            manualIndex = oldManual.index
+            gdriveRechecked = oldChecked
+            cfg.events = eff.events
+            let msg = "新时间表的退出时间已经过了：时间表没有改（免得 Presenter 马上退出）"
+            writeLog("⚠️ " + msg + "；仍用 " + timelineSummary(" → "))
+            return msg
+        }
+        return nil
+    }
+
+    // MARK: 重新启动（菜单 / 连按两下 ⌃⌥⇧R）
+
+    /// 退出再用同样的启动参数打开（测试模式仍是测试模式）。重开后 PDF 回到现在这页（page-state.json）。
+    /// 退出前不上传（重开 60 秒后会补传），免得直播中多等。由一个小 shell 等这个进程退出（8 秒没退出就强制结束）后再打开
+    func restartApp(_ why: String) {
+        guard !restarting else { return }
+        let app = Bundle.main.bundleURL
+        guard app.pathExtension == "app" else {
+            infoHUD.show("不是从 Presenter.app 运行的，无法自动重开；请在终端运行 ./presenter.sh restart", on: builtInScreen(), seconds: 6)
+            return
+        }
+        restarting = true
+        savePageIfChanged()
+        var args: [String] = []
+        let raw = Array(CommandLine.arguments.dropFirst())
+        var i = 0
+        while i < raw.count {
+            let a = raw[i]
+            if a == "--at" {
+                i += 2                      // 模拟时间：换成现在的模拟时间，接着走
+                continue
+            }
+            if a == "--hold" {
+                i += 3                      // 上次重开带来的延长：下面按现在的重新算
+                continue
+            }
+            if !a.hasPrefix("-psn_") { args.append(a) }
+            i += 1
+        }
+        if atArg != nil { args += ["--at", hms(appNow())] }
+        // 延长过的（例如 12:15 的退出已推迟）：带过去，免得重开后按时间表直接退出。测试模式的时间表每次从头算，不带
+        if !testMode, let u = holdUntil, u > appNow(), holdIndex >= 0 {
+            args += ["--hold", String(holdIndex), String(Int(u.timeIntervalSince1970))]
+        }
+        let script = """
+        pid="$1"; app="$2"; shift 2
+        i=0
+        while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 80 ]; do sleep 0.1; i=$((i+1)); done
+        if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid" 2>/dev/null; sleep 1; fi
+        exec /usr/bin/open -g "$app" --args "$@"
+        """
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", script, "presenter-restart", String(ProcessInfo.processInfo.processIdentifier), app.path] + args
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do {
+            try p.run()
+        } catch {
+            restarting = false
+            writeLog("⚠️ 重新启动失败：\(error.localizedDescription)")
+            infoHUD.show("⚠️ 重新启动失败：\(error.localizedDescription)\n请在终端运行 ./presenter.sh restart", on: builtInScreen(), seconds: 8)
+            return
+        }
+        writeLog("重新启动 Presenter（\(why)）" + (args.isEmpty ? "" : "，启动参数：\(args.joined(separator: " "))"))
+        slidePreview.hide()
+        infoHUD.show("正在重新启动 Presenter…\n几秒后投影回到现在这一页", on: builtInScreen(), seconds: nil)
+        // 用 Timer（理由同 scheduleQuit）；稍等一下让提示框画出来
+        Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { _ in NSApp.terminate(nil) }
+    }
+
+    @objc func menuRestart() { restartApp("菜单") }
+    @objc func menuPreviewToggle() { setPreviewOn(!previewOn) }
+    @objc func menuOBSHiddenToggle() { setOBSHidden(!obsHidden) }
 
     // MARK: 上传记录到 Google Drive
 
@@ -7258,6 +8006,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     func periodicChecks() {
         requestScan()
         checkDisk()
+        checkConfigFiles()
         let noScreen = !testMode && targetScreen() == nil
         if noScreen != noScreenWarn {
             noScreenWarn = noScreen
@@ -7313,6 +8062,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         }
         if let u = holdUntil { t += "→" + shortTime(u) }
         if captionVisible { t += captionSource == "apple" ? "🎙" : "💬" }
+        if obsHidden { t += "🚫" }                   // OBS 字幕手动关闭中
         if !blackView.isHidden { t = "⬛" + t }
         if hasWarning { t = "⚠️" + t }
         if t != lastTitle {
@@ -7420,6 +8170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         for p in problems { lines.append("⚠️ \(p)") }
         var control = "控制：点菜单栏图标"
         if let e = hotkeyLabels[.extend] { control += "　·　延长当前画面：\(e)" }
+        if let r = hotkeyLabels[.restart] { control += "　·　重新启动：连按两下 \(r)" }
         if let q = hotkeyLabels[.quit] { control += "　·　退出：\(q)" }
         lines.append(control)
         return lines
@@ -7528,6 +8279,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         addAction(menu, .auto, "恢复按时间表（取消延长和手动切换）", #selector(menuAuto),
                   on: manual == nil && holdUntil == nil)
         addAction(menu, .black, "黑屏", #selector(menuBlack), on: !blackView.isHidden)
+        if cfg.preview.enabled {
+            addAction(menu, .preview, "幻灯片预览（本机屏幕角落：上一页 / 投影中 / 下一页）", #selector(menuPreviewToggle), on: previewOn)
+        }
         addInfo(menu, "（手动切换到下一个时间点自动恢复按时间表）")
         menu.addItem(NSMenuItem.separator())
 
@@ -7604,6 +8358,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             addAction(cm, nil, "在浏览器里预览 OBS 字幕页", #selector(menuOpenOBSPage))
             addAction(cm, nil, "OBS 字幕：跟投影字幕条一起显示/隐藏", #selector(menuOBSSame), on: cfg.obs.visibility == "same")
             addAction(cm, nil, "OBS 字幕：字幕时段内一直显示（投影上隐藏也显示）", #selector(menuOBSAuto), on: cfg.obs.visibility == "auto")
+            addAction(cm, .obsCaption, "OBS 字幕：手动关闭（只关直播画面，投影照旧）", #selector(menuOBSHiddenToggle), on: obsHidden)
         }
         cm.addItem(NSMenuItem.separator())
         // Kaleo
@@ -7624,6 +8379,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         let tm = NSMenu()
         addAction(tm, nil, "打开 Presenter 文件夹", #selector(menuOpenBase))
         addAction(tm, nil, "查看日志", #selector(menuOpenLog))
+        addAction(tm, .reloadConfig, "重新读取设置（config-local.json，不用重开）", #selector(menuReloadConfig))
+        addInfo(tm, cfg.autoReloadConfig ? "　改了设置文件存盘后会自动重新读取" : "　自动重新读取已关（autoReloadConfig）")
         tm.addItem(NSMenuItem.separator())
         if uploadReady {
             addAction(tm, nil, uploadBusy ? "正在上传记录到 Google Drive…" : "上传记录到 Google Drive（现在）", #selector(menuUploadNow))
@@ -7639,11 +8396,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         for line in hotkeyReport { sub.addItem(NSMenuItem(title: line, action: nil, keyEquivalent: "")) }
         sub.addItem(NSMenuItem.separator())
         sub.addItem(NSMenuItem(title: obsSummary, action: nil, keyEquivalent: ""))
-        sub.addItem(NSMenuItem(title: "修改：编辑 config.json 后重新打开 Presenter", action: nil, keyEquivalent: ""))
+        sub.addItem(NSMenuItem(title: "修改：在 config-local.json 里改 hotkeys，存盘后自动生效", action: nil, keyEquivalent: ""))
         hk.submenu = sub
         menu.addItem(hk)
         menu.addItem(NSMenuItem.separator())
 
+        addAction(menu, .restart, "重新启动 Presenter（投影回到现在这页）", #selector(menuRestart))
         let quit = NSMenuItem(title: "退出 Presenter", action: #selector(menuQuit), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
@@ -7809,6 +8567,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
             writeLog("字幕记录分文件：其他时间 → \(cfg.transcriptDefault).txt")
         }
         writeLog("快捷键统计：" + (cfg.hotkeyStats ? "记到 hotkey-usage.csv，退出前在日志里写报告" : "关"))
+        writeLog("设置文件：" + (cfg.autoReloadConfig ? "config.json / config-local.json 存盘后自动重新读取" : "不自动重新读取（autoReloadConfig）")
+                 + (hotkeyLabels[.reloadConfig].map { "；\($0) 手动重读" } ?? ""))
         if uploadReady {
             var s = "上传记录到 Google Drive：\(uploadURL?.host ?? "")；"
             s += [cfg.upload.onQuit ? "退出前（最多 \(Int(cfg.upload.quitWaitSeconds)) 秒）" : nil,
@@ -7832,6 +8592,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
         writeLog(cfg.glossary.enabled
                  ? "术语表：\(cfg.glossary.files.joined(separator: "、"))；读音纠正 \(cfg.glossary.fuzzy)（\(cfg.glossary.fuzzyMinLength) 字以上）；今日术语文件 \(rulePatternsTerms())"
                  : "术语表：已关闭")
+        writeLog("幻灯片预览：" + (cfg.preview.enabled
+            ? "投影上是 PDF 时显示在本机屏幕 \(cfg.preview.position)（宽 \(Int(cfg.preview.widthPercent))%，最高 \(Int(cfg.preview.heightPercent))%）"
+              + (previewScreen().map { "，\(screenLabel($0))" } ?? "")
+            : "关（preview.enabled）"))
         for line in hotkeyReport { writeLog("快捷键 " + line) }
         writeLog(obsSummary)
         for p in problems { writeLog("⚠️ " + p) }
