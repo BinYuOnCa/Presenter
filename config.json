@@ -101,6 +101,9 @@
   "_hotkeyStats说明": "true = 每按一次快捷键记一行到 Presenter 文件夹的 hotkey-usage.csv（日期、时间、动作、按键，所有日子在同一个文件里，可用 Excel 统计不同时段的使用频率）；Presenter 退出前在 presenter.log 里写当天的快捷键使用报告（每 5 分钟一格的各快捷键次数，以及总计）。",
   "hotkeyStats": true,
 
+  "_autoReloadConfig说明": "true = 直播中改了 config-local.json（或 config.json）存盘后，约 4 秒内自动重新读取，改的设置马上生效，不用重开 Presenter（内建屏提示哪些已生效）；格式有误时仍用原来的设置并提示第几行。false = 不自动读，按 ⌃⌥G（或菜单 › 工具 › 重新读取设置）才读。",
+  "autoReloadConfig": true,
+
   "_disk说明": "磁盘剩余空间提醒（磁盘满了 macOS 会暂停 Presenter，OBS 也录不下去，2026-11-29 直播时发生过）。每 checkSeconds 秒检查一次：低于 warnGB 在内建屏弹橙色提醒（每 15 分钟一次），低于 criticalGB 弹红色提醒（每分钟一次），菜单里也显示剩余空间。只提醒，不删任何文件。recordingFolder：OBS 录像所在的文件夹，提醒里显示它占了多少（\"\" = 不显示）。每周新的本地录像约 10–11 GB，周六检查时至少留 15 GB。",
   "disk": {
     "warnGB": 15,
@@ -119,7 +122,7 @@
     "sinceDays": 30
   },
 
-  "_obs说明": "OBS 字幕叠加：Presenter 在本机提供字幕网页 http://127.0.0.1:端口/caption，在 OBS 里加一个“浏览器”来源（宽 1920、高 1080）放到所有场景最上层，线上就能看到字幕。visibility：same = 跟投影字幕条一起显示/隐藏（⌃⌥T 同时控制两边），auto = 字幕时段内一直显示（投影上按 ⌃⌥T 隐藏时线上照样有）。lines：几行；heightPercent：字幕条占视频高度的百分比；bottomPercent：离视频底边多远；marginPercent：左右各留白；background：字幕条背景（rgba 最后一个数是不透明度）；color：字的颜色。",
+  "_obs说明": "OBS 字幕叠加：Presenter 在本机提供字幕网页 http://127.0.0.1:端口/caption，在 OBS 里加一个“浏览器”来源（宽 1920、高 1080）放到所有场景最上层，线上就能看到字幕。visibility：same = 跟投影字幕条一起显示/隐藏（⌃⌥T 同时控制两边），auto = 字幕时段内一直显示（投影上按 ⌃⌥T 隐藏时线上照样有）。⌃⌥C：只关掉直播画面上的字幕（投影照旧），再按一次恢复，一直有效到再按或重开 Presenter。lines：几行；heightPercent：字幕条占视频高度的百分比；bottomPercent：离视频底边多远；marginPercent：左右各留白；background：字幕条背景（rgba 最后一个数是不透明度）；color：字的颜色。",
   "obs": {
     "enabled": true,
     "port": 8765,
@@ -148,6 +151,15 @@
   "_screen说明": "一般留空（自动选外接屏）。接了多块外接屏时，填投影屏名字里的几个字。",
   "screenName": "",
 
+  "_preview说明": "幻灯片预览（直播操作用）：投影上正在显示 PDF 时，在本机（MacBook）屏幕角落显示上一页、投影中的当前页（红框）、下一页，鼠标点击会穿透，不抢焦点。⌃⌥V 随时显示/隐藏。position：bottomLeft（左下，默认）、bottomRight、topLeft、topRight；widthPercent：占屏幕宽度的百分比；heightPercent：最高占屏幕高度的百分比（放不下时缩略图自动缩小）；showCurrent：false = 只显示上一页和下一页；enabled：false = 不用这个功能。",
+  "preview": {
+    "enabled": true,
+    "position": "bottomLeft",
+    "widthPercent": 20,
+    "heightPercent": 67,
+    "showCurrent": true
+  },
+
   "hotkeys": {
     "_说明": "写法：ctrl/alt/shift/cmd + 键名。键名：a-z 0-9 left right up down space escape pageup pagedown home end f1-f20。一个动作可写多个，[] 表示不用。用翻页笔：在 next 里加 \"pagedown\"、prev 里加 \"pageup\"。",
     "next":         ["ctrl+alt+right", "ctrl+alt+down"],
@@ -165,10 +177,14 @@
     "showBoth":     ["ctrl+alt+a"],
     "sentenceMode": ["ctrl+alt+j"],
     "transcribe":   ["ctrl+alt+m"],
+    "obsCaption":   ["ctrl+alt+c"],
     "pdfNow":       ["ctrl+alt+p"],
     "welcomeNow":   [],
     "clockNow":     [],
     "countdownNow": [],
+    "preview":      ["ctrl+alt+v"],
+    "restart":      ["ctrl+alt+shift+r"],
+    "reloadConfig": ["ctrl+alt+g"],
     "quit":         ["ctrl+alt+escape"]
   }
 }
