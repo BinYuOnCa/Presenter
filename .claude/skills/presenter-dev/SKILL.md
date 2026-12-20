@@ -9,6 +9,8 @@ Presenter 是 Swift 程序，源代码在 `src/`（一个模块，`build.sh` 把
 
 ## 工作方式
 
+- 代码结构：`AppDelegate` 的存储属性都在 `src/AppDelegate.swift`（扩展里不能放存储属性，新加的状态变量也放那里，放进对应的分组）；方法按功能分在 `src/AppDelegate+*.swift`（`extension AppDelegate`）；和 `AppDelegate` 无关的类型、函数在其他文件。找函数：`grep -rn "func 名字" src/`。
+
 - 在功能分支上改：分支由用户自己建（git 写操作都由用户运行，我只列命令，只读命令可以自己跑）。改完不提交，交给用户 build、彩排、提交。
 - 代码注释、提示框、日志、菜单、文档全部用中文，延续现有风格：提示框写清楚“现在怎样 + 再按什么键恢复”，日志写清楚原因。
 - 每个状态变化都 `writeLog`（复盘全靠 `presenter.log`）；菜单里能看到当前状态。
@@ -17,26 +19,26 @@ Presenter 是 Swift 程序，源代码在 `src/`（一个模块，`build.sh` 把
 
 ## A. 新增一个设置项（7 处 + 1 处）
 
-1. **结构体**：在对应的 `XxxConfig` 结构体（`CaptionConfig`、`AppleCaptionConfig`、`OBSCaptionConfig`、`PreviewConfig`、`GlossaryConfig`、`DiskConfig`、`UploadConfig`、`GDriveConfig`，或顶层 `PresenterConfig`）里加字段、默认值和中文注释。这些结构体都是 `Equatable`，字段类型要能比较（不要用 `Any`）。
-2. **`loadConfig()`**：解析这一项，**带取值范围检查**（照现有写法 `if let v = x["key"] as? Double, v >= …, v <= … { … }`），不合法就保留默认值。字符串 `trimmingCharacters(in: .whitespaces)`。
+1. **结构体**（`src/Config.swift`）：在对应的 `XxxConfig` 结构体（`CaptionConfig`、`AppleCaptionConfig`、`OBSCaptionConfig`、`PreviewConfig`、`GlossaryConfig`、`DiskConfig`、`UploadConfig`、`GDriveConfig`，或顶层 `PresenterConfig`）里加字段、默认值和中文注释。这些结构体都是 `Equatable`，字段类型要能比较（不要用 `Any`）。
+2. **`loadConfig()`**（`src/AppDelegate+Config.swift`）：解析这一项，**带取值范围检查**（照现有写法 `if let v = x["key"] as? Double, v >= …, v <= … { … }`），不合法就保留默认值。字符串 `trimmingCharacters(in: .whitespaces)`。
 3. **`config.json`**：加这一项，并在它所在的段落加 `"_xxx说明"` 一行（取值、单位、默认值、什么时候改）。改完检查能解析：`python3 -c "import json;json.load(open('config.json'))"`。本机特有的值（网址、暗号、设备名）不写进 `config.json`，写进 `config-local.example.json` 的样例。
-4. **`reloadConfig()`**（直播中改设置自动生效）：在相应的段落比对 `new.xxx != old.xxx`，需要的话调用让它生效的函数（重新排版 `layoutContent()`、`applyCaptionStyle()`、`previewTick()`、`startRecognizer` 等），并 `done.append("…")`。
+4. **`reloadConfig()`**（`src/AppDelegate+Reload.swift`；直播中改设置自动生效）：在相应的段落比对 `new.xxx != old.xxx`，需要的话调用让它生效的函数（重新排版 `layoutContent()`、`applyCaptionStyle()`、`previewTick()`、`startRecognizer` 等），并 `done.append("…")`。
    - 运行时随时读 `cfg.xxx` 的：只需 `done.append`。
    - 只在启动时用一次的：想办法让它能重新生效；实在不行就 `restart.append("…")`（提示要重开）。
    - 菜单 / 快捷键会临时改的值：文件里这一项没改时保留运行时的值（参考 `obs.visibility`）。
    - **漏了这一步不会报错**，只是直播中改这一项没反应，所以一定要加。
-5. **`logSummary()`**：启动时在日志里写一行这一项的值（复盘时要知道当时的设置）。
+5. **`logSummary()`**（`src/AppDelegate+HUD.swift`）：启动时在日志里写一行这一项的值（复盘时要知道当时的设置）。
 6. **`OP_Manual.md` 第十一节“config.json 设置速查”**：加一行“设置 | 默认值 | 说明”。
 7. **`README.md`**：在对应功能的小节写清楚用法；功能是新版本才有的，写“（2.5 (N) 起）”，N 先写预计的号，发布时再核对（见 presenter-release）。
-8. （和本机识别有关时）**`transcriptParams()`**：加进字幕记录开头那行“参数：”，以后按讲员调参数用。
+8. （和本机识别有关时）**`transcriptParams()`**（`src/AppDelegate+Background.swift`）：加进字幕记录开头那行“参数：”，以后按讲员调参数用。
 
 ## B. 新增一个快捷键动作（6 处）
 
-1. **`enum HotAction`**：加一个 case，`title` 写中文说明（菜单和快捷键报告里显示）。
-2. **`run(_ action:)`**：处理这个动作；会弹提示框的，提示里写“再按 \(hotkeyLabels[.xxx]) 恢复”。
-3. **`defaultHotkeys`**：默认按键。
+1. **`enum HotAction`**（`src/HotKeys.swift`）：加一个 case，`title` 写中文说明（菜单和快捷键报告里显示）。
+2. **`run(_ action:)`**（`src/AppDelegate+HotKeys.swift`）：处理这个动作；会弹提示框的，提示里写“再按 \(hotkeyLabels[.xxx]) 恢复”。
+3. **`defaultHotkeys`**（`src/Config.swift`）：默认按键。
 4. **`config.json` 的 `hotkeys`**：同样的默认按键（对齐现有格式）。
-5. **菜单**：`menuNeedsUpdate` 里用 `addAction(menu, .xxx, "标题", #selector(menuXxx))`（会自动显示按键），并加 `@objc func menuXxx()`。
+5. **菜单**（`src/AppDelegate+Menu.swift`）：`menuNeedsUpdate` 里用 `addAction(menu, .xxx, "标题", #selector(menuXxx))`（会自动显示按键），并加 `@objc func menuXxx()`。
 6. **文档**：`README.md` 第八节快捷键表、`OP_Manual.md` 第七节快捷键清单，各加一行（写上助记，如 `⌃⌥G`（改））。
 
 选键规则：
@@ -47,7 +49,7 @@ Presenter 是 Swift 程序，源代码在 `src/`（一个模块，`build.sh` 把
 
 ## C. 新增启动参数或 presenter.sh 命令
 
-- 启动参数：`parseArgs()` 加 case；要在重新启动后保留的，看 `restartApp()` 里怎样把参数带过去（`--at`、`--hold` 是重新计算后再带的）。
+- 启动参数：`parseArgs()`（`src/AppDelegate+Launch.swift`）加 case；要在重新启动后保留的，看 `restartApp()`（`src/AppDelegate+Restart.swift`）里怎样把参数带过去（`--at`、`--hold` 是重新计算后再带的）。
 - 文档：`README.md` 第七节“彩排”、`OP_Manual.md` 第十节“彩排与命令行参数”。
 - `presenter.sh` 新命令：`case` 里加分支，`usage()` 里加说明。
 
