@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 HERE="$(pwd)"
 
-VERSION="2.5"
+VERSION="2.6"
 BUILD_START="7"     # 找不到上一个发布版本时用的 BUILD
 BRANCH="release"
 KEEP="${KEEP_RELEASES:-10}"

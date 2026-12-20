@@ -20,14 +20,19 @@ extension AppDelegate {
         let c = Calendar.current.dateComponents([.weekday, .hour, .minute, .second], from: d)
         let secs = (c.hour ?? 0) * 3600 + (c.minute ?? 0) * 60 + (c.second ?? 0)
         var pattern = cfg.transcriptDefault
-        for r in transcriptRules where (r.days.isEmpty || r.days.contains(c.weekday ?? 0))
-            && secs >= seconds(r.from) && secs < seconds(r.to) {
-            pattern = r.name
-            break
+        if slidesMode {
+            pattern = cfg.slides.transcriptName     // Slides 模式不按时段分文件（换了 Slides 就换文件）
+        } else {
+            for r in transcriptRules where (r.days.isEmpty || r.days.contains(c.weekday ?? 0))
+                && secs >= seconds(r.from) && secs < seconds(r.to) {
+                pattern = r.name
+                break
+            }
         }
         let day = dayString(d)
         var name = pattern.replacingOccurrences(of: "{date}", with: day)
             .replacingOccurrences(of: "{hour}", with: pad2(c.hour ?? 0))
+        if name.contains("{slides}") { name = name.replacingOccurrences(of: "{slides}", with: slidesFileTitle()) }
         for key in cfg.pdfPatterns.keys where name.contains("{\(key)}") {
             name = name.replacingOccurrences(of: "{\(key)}", with: transcriptBookName(key, day: day))
         }

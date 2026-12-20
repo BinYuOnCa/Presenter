@@ -65,11 +65,12 @@ extension AppDelegate {
             reason: "Presenter 定时投影")
 
         setupWindow()
-        loadStage()
+        if !slidesMode { loadStage() }     // Slides 模式没有欢迎页、时钟
         setupStatusItem()
 
         hotKeyHandler = { [weak self] id in self?.handleHotKey(id) }
         setupHotkeys()
+        if slidesMode { startSlides() }
 
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged(_:)),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -84,7 +85,7 @@ extension AppDelegate {
         }
         lateLaunch = !testMode && sceneForEvent(baseIndex(appNow())) == .quit
         setupGDrive()
-        if gdriveReady && !lateLaunch {
+        if gdriveReady && !lateLaunch && !slidesMode {   // Slides 模式不用 PDF
             let lead = cfg.gdrive.recheckBeforeMinutes * 60 + 60
             for (j, e) in timeline.enumerated() where isPDFShow(e.show) && e.at.timeIntervalSince(appNow()) <= lead {
                 gdriveRechecked.insert(j)
@@ -148,6 +149,7 @@ extension AppDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         finishRecording()
+        slides?.stop()                  // 只断开连接，Chrome 保持打开
         captionServer?.stop()
         hotKeys.unregisterAll()
         if let a = activity { ProcessInfo.processInfo.endActivity(a) }
@@ -194,6 +196,10 @@ extension AppDelegate {
             case "--review":
                 reviewMode = true
                 if i + 1 < args.count, !args[i + 1].hasPrefix("--") { reviewArg = value() }
+            case "--slides":
+                // Google Slides 模式；后面可以跟网址（不写就用 slides.url）
+                slidesMode = true
+                if i + 1 < args.count, !args[i + 1].hasPrefix("--") { slidesURLArg = value() }
             case "--nobackground":
                 noBackgroundArg = true
             case "--hold":

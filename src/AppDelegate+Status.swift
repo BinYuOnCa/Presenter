@@ -32,6 +32,7 @@ extension AppDelegate {
     var hasWarning: Bool {
         if hotkeyProblems > 0 || !problems.isEmpty || noScreenWarn || diskLevel > 0 { return true }
         if gdriveStatus.values.contains(where: { $0.hasPrefix("⚠️") }) { return true }
+        if slidesMode { return slidesWarning }   // Slides 模式不用 PDF
         if scan.checked && !scan.readable { return true }
         return upcomingPDFMissing()
     }
@@ -58,6 +59,8 @@ extension AppDelegate {
             } else {
                 t = "📄缺PDF"
             }
+        case .slides:
+            t = "▶Slides"                // 没连上 Chrome 时前面有 ⚠️（hasWarning）
         case .quit:
             t = "⏱结束"
         }
@@ -115,6 +118,11 @@ extension AppDelegate {
     }
 
     func captionDayText() -> String {
+        if slidesMode {
+            if captionForced == false { return "Google Slides 模式：启动参数要求不用实时翻译（--nocaption）" }
+            return "Google Slides 模式：" + (captionForced == true ? "启动时就显示（--caption）" : "启动时隐藏")
+                + "，识别一直准备好（字幕记录照常）" + (hotkeyLabels[.caption].map { "；\($0) 显示/隐藏" } ?? "")
+        }
         if let f = captionForced {
             return f ? "今天：启动参数要求显示（--caption），\(captionDuringText()) 时显示" : "今天：启动参数要求不显示（--nocaption）"
         }
@@ -138,14 +146,18 @@ extension AppDelegate {
     /// 启动提示框和“再次打开”提示框里的状态
     func statusLines() -> [String] {
         var lines: [String] = []
-        lines.append("时间表：" + timelineSummary(" · "))
-        lines.append("当前：\(currentScene.label)" + (manual == nil ? "" : "（手动）"))
-        if scan.checked && !scan.readable { lines.append(folderStatus()) }
+        if slidesMode {
+            lines.append("Google Slides 模式（没有时间表）：" + slidesStatusText())
+        } else {
+            lines.append("时间表：" + timelineSummary(" · "))
+            lines.append("当前：\(currentScene.label)" + (manual == nil ? "" : "（手动）"))
+        }
+        if scan.checked && !scan.readable && !slidesMode { lines.append(folderStatus()) }
         for key in pdfKeys() { lines.append("\(pdfName(key))：\(pdfStatus(key))") }
         if gdriveReady {
             for key in pdfKeys() { lines.append("Google Drive \(pdfName(key))：\(gdriveStatus[key] ?? "—")") }
         }
-        if !scan.unused.isEmpty {
+        if !scan.unused.isEmpty && !slidesMode {
             lines.append("注意：这些 PDF 含今天日期但不符合规则，不会使用：" + scan.unused.prefix(3).joined(separator: "、"))
         }
         if let sc = targetScreen() {
@@ -155,7 +167,10 @@ extension AppDelegate {
         } else {
             lines.append("投影屏：⚠️ 未检测到，接上投影（扩展模式）后才会显示")
         }
-        if captionToday {
+        if slidesMode {
+            lines.append(captionToday ? "实时翻译：已准备好（来源：\(captionSourceText())），" + (hotkeyLabels[.caption].map { "按 \($0) 显示在投影下方" } ?? "用菜单显示")
+                                      : "实时翻译：不用（--nocaption）")
+        } else if captionToday {
             lines.append("实时翻译：✅ 今天在 \(captionDuringText()) 时显示在投影下方（来源：\(captionSourceText())）")
         } else if let t = hotkeyLabels[.caption] {
             lines.append("实时翻译：今天不自动显示（需要时按 \(t)）")
@@ -170,7 +185,11 @@ extension AppDelegate {
         if hotkeyProblems > 0 { lines.append("快捷键：⚠️ 有冲突，详见菜单栏图标") }
         for p in problems { lines.append("⚠️ \(p)") }
         var control = "控制：点菜单栏图标"
-        if let e = hotkeyLabels[.extend] { control += "　·　延长当前画面：\(e)" }
+        if slidesMode {
+            let turn = [hotkeyLabels[.next], hotkeyLabels[.prev]].compactMap { $0 }
+            if !turn.isEmpty { control += "　·　翻页：" + turn.joined(separator: " / ") }
+            if let f = hotkeyLabels[.slidesFullscreen] { control += "　·　Chrome 全屏：\(f)" }
+        } else if let e = hotkeyLabels[.extend] { control += "　·　延长当前画面：\(e)" }
         if let r = hotkeyLabels[.restart] { control += "　·　重新启动：连按两下 \(r)" }
         if let q = hotkeyLabels[.quit] { control += "　·　退出：\(q)" }
         lines.append(control)

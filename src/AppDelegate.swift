@@ -138,6 +138,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     var restartArmedUntil: Date?
     var restarting = false
 
+    // Google Slides 模式（--slides）：投影上是专用 Chrome 放映，Presenter 只显示字幕条、转发翻页键
+    var slidesMode = false
+    var slidesURLArg: String?           // --slides 后面的网址（优先于 slides.url）
+    var slides: SlidesChrome?
+    var slidesFullscreenDone = false    // 启动后（和菜单“重新连接”后）自动移到投影屏并全屏：只做一次
+
     // 磁盘剩余空间（提醒框放低一点，不和延长提醒重叠）
     let diskWarnHUD = HUD(background: NSColor(calibratedRed: 0.78, green: 0.33, blue: 0.0, alpha: 0.96), fontSize: 17, topOffset: 170)
     let diskCriticalHUD = HUD(background: NSColor(calibratedRed: 0.75, green: 0.05, blue: 0.05, alpha: 0.97), fontSize: 19, topOffset: 170)

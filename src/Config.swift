@@ -52,6 +52,7 @@ let defaultHotkeys: [String: [String]] = [
     "preview": ["ctrl+alt+v"],
     "restart": ["ctrl+alt+shift+r"],
     "reloadConfig": ["ctrl+alt+g"],
+    "slidesFullscreen": ["ctrl+alt+f"],
     "quit": ["ctrl+alt+escape"],
 ]
 
@@ -207,6 +208,19 @@ struct PresenterConfig {
     var preview = PreviewConfig()
     var upload = UploadConfig()
     var disk = DiskConfig()
+    var slides = SlidesConfig()
+}
+
+/// Google Slides 模式（--slides）：投影上是专用 Chrome 放映 Google Slides，Presenter 只显示字幕条，翻页快捷键转给 Chrome
+struct SlidesConfig: Equatable {
+    var url = ""                        // 默认打开哪份 Slides（启动参数 --slides 网址 优先）；本机的写在 config-local.json
+    var present = true                  // true = 打开放映网址（…/present），一打开就是放映画面；false = 打开原网址，自己点“幻灯片放映”
+    var chrome = "/Applications/Google Chrome.app"
+    var profile = "~/Library/Application Support/Presenter/chrome-profile"   // 专用 Chrome 的配置文件夹（登录 Google 一次以后记住）
+    var port = 9222                     // Chrome 远程调试端口（只在本机）
+    var fullscreenOnLaunch = true       // 连上 Chrome 后自动移到投影屏并全屏（已经在投影屏全屏的不动）
+    var captionHeightPercent: Double = 0    // 字幕条占投影屏高度的百分比（盖在 Slides 下部）；0 = 用 caption.heightPercent
+    var transcriptName = "{slides}_{date}"  // 字幕记录文件名：{slides} = Slides 标题，{date} = 日期，{hour} = 几点
 }
 
 /// 磁盘剩余空间提醒：磁盘满了 macOS 会暂停 Presenter（2026-11-29 直播时发生过），OBS 也录不下去
@@ -223,11 +237,12 @@ enum Scene: Equatable {
     case clock
     case countdown(Date)   // 倒计时结束时刻
     case pdf(String)       // PDF 名称（config 里 pdfs 的键）
+    case slides            // Google Slides 模式：Chrome 放映，Presenter 只显示字幕条
     case quit
 
     var isVisible: Bool {
         switch self {
-        case .welcome, .clock, .countdown, .pdf: return true
+        case .welcome, .clock, .countdown, .pdf, .slides: return true
         case .waiting, .quit: return false
         }
     }
@@ -239,6 +254,7 @@ enum Scene: Equatable {
         case .clock: return "时钟"
         case .countdown: return "倒计时"
         case .pdf(let k): return pdfName(k)
+        case .slides: return "Google Slides"
         case .quit: return "退出"
         }
     }
@@ -250,6 +266,7 @@ enum Scene: Equatable {
         case .clock: return "clock"
         case .countdown: return "countdown"
         case .pdf(let k): return k
+        case .slides: return "slides"
         case .waiting, .quit: return ""
         }
     }

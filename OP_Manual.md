@@ -299,6 +299,7 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | 本机识别 | 后台识别并记录 开/关（启动时默认不开；有识别标记时翻到标记页自动开关；不管字幕来源、是否显示；字幕来源是 Kaleo 时 Kaleo 文字另存 `*_Kaleo.txt`） | `⌃⌥M` |
 | 字幕 | OBS 字幕 关闭/恢复（只管直播画面，投影照旧） | `⌃⌥C` |
 | 画面 | Air 屏幕角落的幻灯片预览 显示/隐藏 | `⌃⌥V` |
+| 画面 | Google Slides 模式：Chrome 移到投影屏并全屏（第十三节） | `⌃⌥F` |
 | 程序 | 重新启动 Presenter（4 秒内连按两下；回到原来那页） | `⌃⌥⇧R` |
 | 程序 | 重新读取设置（改了 `config-local.json` 不用重开；平时存盘后自动读） | `⌃⌥G` |
 | 程序 | 退出 Presenter | `⌃⌥Esc` |
@@ -432,6 +433,7 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | `--lang en` | 这次识别英语（`zh` = 普通话） |
 | `--review` / `--review 20261115` | 不投影，只复查最近一天 / 某一天的字幕记录 |
 | `--upload` | 不投影，只把字幕记录和日志上传到 Google Drive（`presenter.sh upload`） |
+| `--slides '网址'` | Google Slides 模式（`./presenter.sh slides '网址'`，见第十三节）；加 `--test` 没接投影时字幕条在本屏下方 |
 
 **常用组合**
 
@@ -494,6 +496,10 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | `screenName` | 空 | 自动选外接屏；多块外接屏时填投影屏名字里的几个字 |
 | `preview.enabled` / `position` | `true` / `bottomLeft` | Air 屏幕角落的幻灯片预览（上一页 / 投影中 / 下一页）；位置 `bottomLeft`、`bottomRight`、`topLeft`、`topRight` |
 | `preview.widthPercent` / `heightPercent` / `showCurrent` | 20 / 67 / `true` | 预览占屏幕宽度、最高占屏幕高度的百分比；`false` = 只显示上一页和下一页 |
+| `slides.url` / `present` | 空 / `true` | Google Slides 模式默认打开哪份 Slides（写在 `config-local.json`）；`true` = 打开放映网址 |
+| `slides.fullscreenOnLaunch` / `captionHeightPercent` | `true` / 0 | 连上后自动移到投影屏全屏；字幕条高度（0 = 同 `caption.heightPercent`） |
+| `slides.transcriptName` | `{slides}_{date}` | Slides 模式的字幕记录文件名，`{slides}` = Slides 标题 |
+| `slides.chrome` / `profile` / `port` | Chrome / `~/Library/Application Support/Presenter/chrome-profile` / 9222 | Chrome 位置、专用配置文件夹、远程调试端口（改了要重新启动） |
 | `hotkeys` | 见第七节 | 快捷键 |
 
 ## 十二、文件说明
@@ -511,7 +517,7 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | `glossary.csv` | 一般术语表：与圣经和本教会无关的词（优先级最低） | 自动更新 |
 | `stage.html` | 通用的欢迎页、时钟页、倒计时画面 | 自动更新 |
 | `stage-local.html` | 本教会的画面（文字、字号、颜色、留白）；有它就不用 `stage.html` | 不动 |
-| `presenter.sh` | 彩排、启动、退出、自动启动、更新、复查 | 自动更新 |
+| `presenter.sh` | 彩排、启动、Google Slides 模式、退出、自动启动、更新、复查 | 自动更新 |
 | `gdrive-sa.json` | Google 服务账号密钥（凭证） | 不动 |
 | `images/LogoNew.png` | Logo | 不动 |
 | `autostart.sh` | 旧入口，等于 `presenter.sh autostart` | 自动更新 |
@@ -528,3 +534,27 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | `gdrive-state.json` | 上次从 Google Drive 下载的版本（删掉也没关系） | 自动生成 |
 | `caption-dump-*` | “保存网页结构和截图”生成（调整 Kaleo 用） | 自动生成 |
 | `~/Downloads/terms-日期.csv` | 当天的今日术语（也可以放在 `~/Presenter`） | — |
+
+## 十三、Google Slides 模式（退修会、特别聚会）
+
+投影上放 Google Slides（可以有音频、视频），没有固定的时间和流程。实时翻译字幕、翻页快捷键照常用。详细说明见 README 第十一节。
+
+**第一次（每台 Mac 一次）**：装 Google Chrome；运行一次 `./presenter.sh slides '网址'`，在打开的 Chrome（Presenter 专用，和平时的 Chrome 分开）里登录 Google 账号，以后会记住。
+
+**每次使用**
+1. 接好投影（扩展模式），打开 OBS。
+2. 终端：`cd ~/Presenter && ./presenter.sh slides 'Slides 网址'`（网址一定要加引号；`config-local.json` 里写了 `slides.url` 的可以不写网址）。
+3. Chrome 自动打开这份 Slides 的放映，移到投影屏并全屏（不用手动点）。没移过去就按 `⌃⌥F`。
+4. 字幕启动时是隐藏的：要显示时按 `⌃⌥T`。
+5. 翻页 `⌃⌥→` / `⌃⌥←`，焦点在 OBS 也可以。
+6. 结束后按 `⌃⌥Esc` 退出 Presenter（Chrome 不会关，自己关掉即可）。
+
+**音频和视频**
+- 音频页：在 Slides 里把音频设成“自动播放”，翻到那页就播。
+- 视频页：把视频设成“手动”。翻到视频页后再按一次 `⌃⌥→` 开始播放；播放中再按 `⌃⌥→` 翻到下一页。
+
+**出问题时**
+- 菜单栏图标前面有 ⚠️、或翻页时提示“没有送到 Chrome”：菜单 › **重新连接 Chrome**（Chrome 被关掉了会重新打开，并自动移到投影屏全屏）。
+- 要换一份 Slides：菜单 › **打开 Slides 网址…**。
+- `⌃⌥⇧R` 连按两下重新启动 Presenter 不影响放映，重开后自动连回 Chrome。
+- `⌃⌥E`、`⌃⌥R`、`⌃⌥P`、`⌃⌥V` 在这个模式下没有作用。

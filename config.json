@@ -148,6 +148,18 @@
     "localFromGoogleDrive": true
   },
 
+  "_slides说明": "Google Slides 模式（./presenter.sh slides [网址]）：投影上是专用 Chrome 全屏放映 Google Slides，Presenter 没有时间表，只显示字幕条（启动时隐藏，⌃⌥T 显示）、把翻页快捷键转给 Chrome、黑屏。url：默认打开哪份 Slides（启动时写了网址的用启动时的；本机的写在 config-local.json）。present：true = 打开放映网址（…/present，一打开就是放映），false = 打开原网址，自己点“幻灯片放映”。chrome：Chrome 的位置。profile：专用 Chrome 的配置文件夹（第一次要在那个 Chrome 里登录 Google，以后记住）。port：Chrome 远程调试端口（只在本机）。fullscreenOnLaunch：连上 Chrome 后自动移到投影屏并全屏（已经在投影屏全屏的不动）。captionHeightPercent：字幕条占投影屏高度的百分比（盖在 Slides 下部），0 = 用 caption.heightPercent。transcriptName：字幕记录文件名，{slides} = Slides 标题，{date} = 日期，{hour} = 几点。",
+  "slides": {
+    "url": "",
+    "present": true,
+    "chrome": "/Applications/Google Chrome.app",
+    "profile": "~/Library/Application Support/Presenter/chrome-profile",
+    "port": 9222,
+    "fullscreenOnLaunch": true,
+    "captionHeightPercent": 0,
+    "transcriptName": "{slides}_{date}"
+  },
+
   "_screen说明": "一般留空（自动选外接屏）。接了多块外接屏时，填投影屏名字里的几个字。",
   "screenName": "",
 
@@ -185,6 +197,7 @@
     "preview":      ["ctrl+alt+v"],
     "restart":      ["ctrl+alt+shift+r"],
     "reloadConfig": ["ctrl+alt+g"],
+    "slidesFullscreen": ["ctrl+alt+f"],
     "quit":         ["ctrl+alt+escape"]
   }
 }

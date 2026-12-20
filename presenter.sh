@@ -4,6 +4,8 @@
 #   ./presenter.sh test [日期] [参数…]   彩排（测试模式）。日期：tomorrow（明天）或 20261122；
 #                                       其他参数原样传给 Presenter，例如 --apple --pdftime 300
 #   ./presenter.sh start                 正式启动（和自动启动一样）；已经在运行就先退出再启动
+#   ./presenter.sh slides [网址] [参数…]  Google Slides 模式：投影上是专用 Chrome 放映，Presenter 只显示字幕条、
+#                                       转发翻页键。网址要加引号；不写就用 config-local.json 的 slides.url。加 --test 在本屏试
 #   ./presenter.sh restart               退出再启动（卡住时用；重开后自动回到原来那页 PDF）
 #   ./presenter.sh stop                  退出 Presenter（5 秒没退出就强制结束）
 #   ./presenter.sh autostart on [09:09] [sun|mon|…|daily]   用 crontab 定时自动启动（默认每周日 09:09）
@@ -23,7 +25,7 @@ TAG="# Presenter-autostart"
 REPO_URL="${PRESENTER_REPO:-https://github.com/BinYuOnCa/Presenter.git}"
 BRANCH="${PRESENTER_BRANCH:-release}"
 
-usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; }
 need_app() { [ -d "$APP" ] || { echo "❌ 找不到 $APP"; exit 1; }; }
 running() { pgrep -x Presenter >/dev/null 2>&1; }
 stop_app() {
@@ -153,6 +155,14 @@ case "$cmd" in
     esac
     stop_app
     echo "▶ 彩排：open Presenter.app --args ${args[*]} $*"
+    /usr/bin/open "$APP" --args "${args[@]}" "$@"
+    ;;
+  slides)
+    need_app
+    args=(--slides)
+    case "${1:-}" in http*) args+=("$1"); shift ;; esac
+    stop_app
+    echo "▶ Google Slides 模式：open Presenter.app --args ${args[*]} $*"
     /usr/bin/open "$APP" --args "${args[@]}" "$@"
     ;;
   start|restart)

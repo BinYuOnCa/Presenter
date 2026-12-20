@@ -107,3 +107,23 @@ final class HUD {
         panel?.orderOut(nil)
     }
 }
+
+// MARK: - 能用 ⌘V 粘贴的输入框（Presenter 没有主菜单，系统的 ⌘V/⌘C/⌘X/⌘A 到不了输入框）
+
+final class PasteableTextField: NSTextField {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           let key = event.charactersIgnoringModifiers?.lowercased() {
+            let action: Selector?
+            switch key {
+            case "v": action = #selector(NSText.paste(_:))
+            case "c": action = #selector(NSText.copy(_:))
+            case "x": action = #selector(NSText.cut(_:))
+            case "a": action = #selector(NSText.selectAll(_:))
+            default: action = nil
+            }
+            if let a = action, NSApp.sendAction(a, to: nil, from: self) { return true }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}

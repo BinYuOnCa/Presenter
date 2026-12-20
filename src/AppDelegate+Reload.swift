@@ -270,6 +270,32 @@ extension AppDelegate {
         }
         if o.visibility != oo.visibility { done.append("obs.visibility") }
 
+        // Google Slides 模式
+        if new.slides != old.slides {
+            let sl = new.slides, osl = old.slides
+            if !slidesMode {
+                done.append("slides（Slides 模式用）")
+            } else {
+                if sl.chrome != osl.chrome || sl.profile != osl.profile || sl.port != osl.port {
+                    restart.append("slides.chrome / profile / port")
+                }
+                if sl.captionHeightPercent != osl.captionHeightPercent {
+                    layoutContent()
+                    done.append("Slides 字幕条高度")
+                }
+                if sl.transcriptName != osl.transcriptName { done.append("Slides 字幕记录文件名") }
+                if sl.fullscreenOnLaunch != osl.fullscreenOnLaunch { done.append("slides.fullscreenOnLaunch（下次启动用）") }
+                if sl.url != osl.url || sl.present != osl.present {
+                    if slidesURLArg == nil, let u = slidesTargetURL() {
+                        slides?.open(url: u)        // 已经开着的切过去，没开的开新标签页
+                        done.append("slides.url（已打开）")
+                    } else {
+                        done.append("slides.url" + (slidesURLArg != nil ? "（这次用的是启动参数里的网址，没有换）" : ""))
+                    }
+                }
+            }
+        }
+
         // 其他
         if new.preview != old.preview {
             previewKey = ""
