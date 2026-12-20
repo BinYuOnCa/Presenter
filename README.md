@@ -16,6 +16,8 @@
 
 翻页用全局快捷键，焦点留在 OBS 也照样有效。投影窗口不会抢焦点，鼠标点击也会穿透。
 
+**没有固定流程的聚会**（退修会等）用 **Google Slides 模式**：`./presenter.sh slides '网址'`，投影上是 Chrome 放映 Google Slides，Presenter 只显示字幕条、转发翻页键（见第十一节）。
+
 **幻灯片预览**：投影上是 PDF 时，MacBook 自己屏幕的左下角（约 1/5 宽、2/3 高）显示 **上一页 / 投影中（红框）/ 下一页**，方便直播操作时看清前后是什么。不抢焦点、鼠标点击穿透；`⌃⌥V` 随时显示/隐藏；位置和大小在 `config.json` 的 `preview` 里改（`position`、`widthPercent`、`heightPercent`、`showCurrent`）。
 
 （菜单和提示里，pdf1 显示为 **主日学**、pdf2 显示为 **敬拜**；名字可在 `config.json` 的 `pdfNames` 里改。）
@@ -518,6 +520,7 @@ cd ~/Presenter
 ~/Presenter/presenter.sh test 20261122 --apple --pdftime 300   # 指定日期，后面的参数原样传给 Presenter
 ```
 `presenter.sh` 会先退出正在运行的 Presenter 再启动（程序已在运行时，带参数的 open 不会生效）。
+Google Slides 模式：`./presenter.sh slides '网址' [参数…]`（见第十一节）。
 其他操作：`start`（正式启动）、`stop`（退出）、`review`（复查字幕记录）、`log`（看实时日志）、`autostart`、`update`；不带参数运行 `./presenter.sh` 看说明。
 
 测试模式把整个时间表压缩成约 1 分钟：欢迎页 5 秒 → pdf1 15 秒 → 欢迎页 5 秒 → 时钟 6 秒 → 倒计时 10 秒 → pdf2 15 秒 → 自动退出。
@@ -564,6 +567,7 @@ cd ~/Presenter
 | 黑屏开/关 | `⌃⌥B` |
 | 立即显示 PDF（当前时段的，或下一个） | `⌃⌥P` |
 | 内建屏幻灯片预览 显示/隐藏 | `⌃⌥V`（View） |
+| Google Slides 模式：Chrome 移到投影屏并全屏（只在 Slides 模式有） | `⌃⌥F`（Fullscreen） |
 | **重新启动 Presenter**（4 秒内连按两下；投影回到现在这页） | `⌃⌥⇧R`（Control + Option + Shift + R） |
 | 重新读取设置（改了 `config-local.json`，不用重开；平时存盘后会自动读） | `⌃⌥G`（改） |
 | 退出 Presenter | `⌃⌥Esc` |
@@ -609,7 +613,7 @@ macOS 15 起不允许只用 Option（⌥）或 Option+Shift 的全局快捷键�
 - **时间表、PDF 文件夹、文件名规则、延长、实时翻译**：`config.json` 里是默认值；要改的项写进 `config-local.json`（同名项覆盖 `config.json`）。时间表可以增减项目，`show` 可用 `welcome`、`clock`、`countdown`、`quit` 或 `pdfs` 里的名字。
 - **直播中改设置不用重开**：Presenter 每 2 秒看一次 `config.json` 和 `config-local.json` 有没有存盘，存盘后（再等 2 秒确认写完）自动重新读取，内建屏提示“✅ 设置已生效：……”，日志里也有记录。也可以按 `⌃⌥G` 或菜单 › 工具 › **重新读取设置** 手动读（`"autoReloadConfig": false` 时只能手动）。
   - **马上生效**：时间表（按新时间重排今天；延长、手动切换尽量保留；新时间表的 `quit` 已经过了的不换，免得马上退出）、PDF 文件夹和文件名规则、`pdfNames`、延长、Google Drive、字幕时段和字幕条样式、Kaleo 网址、字幕来源、本机识别的语言/音频输入/翻译设置（正在识别的会重新开始）、识别标记、OBS 字幕（样式改了 OBS 里的网页几秒内自己刷新；`obs.port` 改了 OBS 里的网址也要改）、幻灯片预览、术语表设置、字幕记录分文件、快捷键、`screenName`、磁盘提醒、上传。
-  - **要重新启动才生效**：字幕条背景在透明（`"transparent"`）和不透明之间切换、`caption.textSelector`；`backgroundTranscribe` 只在启动时用（直播中用 `⌃⌥M`）。提示框里会写出来。
+  - **要重新启动才生效**：字幕条背景在透明（`"transparent"`）和不透明之间切换、`caption.textSelector`、Slides 模式的 `slides.chrome` / `profile` / `port`；`backgroundTranscribe` 只在启动时用（直播中用 `⌃⌥M`）。提示框里会写出来。
   - **文件格式有误**（弯引号、少逗号等）：什么都不改，仍用原来的设置，提示框写出第几行附近有错；改好再存盘就会再读。`config-local.json` 被删掉或改名时也不读。
   - 菜单里临时改的（OBS 字幕显示方式、`⌃⌥T`/`⌃⌥S`/`⌃⌥L` 等）在文件里对应的项没改时照旧；文件里改了的以文件为准。启动参数 `--input`、`--channel`、`--lang` 仍优先。
 
@@ -625,13 +629,74 @@ macOS 15 起不允许只用 Option（⌥）或 Option+Shift 的全局快捷键�
 - **不会休眠**：运行期间阻止系统休眠、显示器休眠和屏保。不要合上笔记本盖子。
 - 出问题看菜单里的“查看日志”（`presenter.log`）。
 
+## 十一、Google Slides 模式（2.5 (13) 起）
+
+给没有固定流程的聚会用（退修会、特别聚会等）：投影上放 Google Slides（可以有音频、视频），没有固定的文件名和时间。实时翻译字幕和快捷键照常用。
+
+**和平时有什么不同**
+- 投影上是 Presenter 专用的 Chrome 全屏放映 Slides。Presenter 没有时间表：不会到点切换画面，也不会自己退出（用完按 `⌃⌥Esc`）。
+- Presenter 的投影窗口只占投影屏下方的字幕条，盖在 Chrome 上面；字幕隐藏时窗口完全收起，不挡 Slides。字幕条高度默认同 `caption.heightPercent`（`slides.captionHeightPercent` 可以单独设）。
+- 字幕启动时隐藏，按 `⌃⌥T` 显示；识别一启动就准备好（按下去马上有字），本机识别的结果照常写进字幕记录。`--caption`：启动就显示；`--nocaption`：不识别。
+- 字幕来源、语言、原文/译文、整句翻译、后台识别、OBS 字幕、术语表、上传都和平时一样。`obs.visibility` 是 `auto` 时整场都算字幕时段（投影上隐藏时线上照样有）。
+- 字幕记录的文件名默认是 `Slides标题_日期.txt`（`slides.transcriptName`），不按时段分文件；换了一份 Slides 就换一个文件。
+- 字幕条在这个模式下不能用透明背景（`caption.background` 是 `transparent` 时改用黑色）。
+
+**第一次（每台 Mac 一次）**
+1. 装 Google Chrome。
+2. 运行一次 `./presenter.sh slides '网址'`：Presenter 用专用配置文件（`~/Library/Application Support/Presenter/chrome-profile`）另开一个 Chrome，和平时用的 Chrome 互不影响。
+3. 在这个 Chrome 里登录能看到这些 Slides 的 Google 账号，以后会记住。
+4. 做过第 0 步实验（`tools/slides-spike`）的 Mac，可以把实验用的配置文件搬过来，省得再登录（先彻底退出专用 Chrome）：
+   ```bash
+   mkdir -p ~/Library/Application\ Support/Presenter
+   mv ~/Library/Application\ Support/SlidesSpike/chrome-profile ~/Library/Application\ Support/Presenter/
+   ```
+
+**每次使用**
+```bash
+cd ~/Presenter
+./presenter.sh slides 'https://docs.google.com/presentation/d/……/edit'   # 网址一定要加引号
+./presenter.sh slides                     # 用 config-local.json 里的 slides.url
+./presenter.sh slides '网址' --test       # 没接投影时试：字幕条在本屏下方
+```
+- Presenter 打开专用 Chrome（已经开着就直接连上），打开这份 Slides 的放映网址（`…/present`，从第一页开始），连上后自动把 Chrome 移到投影屏并全屏。
+- 想打开原网址、自己点“幻灯片放映”：`slides.present` 改成 `false`。
+- 换一份 Slides：菜单栏图标 › **打开 Slides 网址…**（剪贴板里有 Slides 网址会自动填上；已经开着的会切过去，没开的开新标签页）。
+- 翻页：`⌃⌥→` / `⌃⌥←`，焦点在 OBS、终端等其他程序也可以；`⌃⌥1` 回到第一页。视频播放中也能翻页。
+- `⌃⌥F`：Chrome 移到投影屏并全屏（投影线重新接过、窗口被移开时用；已经在投影屏全屏的不动）。
+- `⌃⌥B` 黑屏：Presenter 盖一整屏黑，再按恢复。
+- `⌃⌥E`、`⌃⌥R`、`⌃⌥P`、`⌃⌥V` 在这个模式下不起作用（按了会提示）。
+- 菜单栏图标显示 `▶Slides`；没连上 Chrome 时前面有 ⚠️，菜单里写着原因，点 **重新连接 Chrome**（Chrome 被关掉了会重新打开）。
+- 退出 Presenter 时 Chrome 保持打开，放映不受影响。重新启动 Presenter（`⌃⌥⇧R` 连按两下）后自动连回去，已经在投影屏全屏的 Chrome 不会动。
+
+**音频和视频**（第 0 步实验的结果，见 `tools/slides-spike/README.md`）
+- 音频：在 Slides 里设成“自动播放”，翻到那页就播放。
+- 视频：设成“手动”（点击时播放）。翻到视频页后再按一次 `⌃⌥→` 开始播放；播放中再按 `⌃⌥→` 照样翻到下一页。设成“自动播放”的视频不会自己播放。
+- 声音从 Mac 的声音输出出来。要进直播，OBS 里要能收到 Mac 的声音（还没在直播的接线下试过）。
+
+**设置**（`config.json` 的 `slides`；本机的网址写在 `config-local.json`）
+
+| 设置 | 默认 | 说明 |
+|---|---|---|
+| `url` | 空 | 默认打开哪份 Slides（启动时写了网址的用启动时的） |
+| `present` | `true` | 打开放映网址（一打开就是放映）；`false` = 打开原网址 |
+| `chrome` | `/Applications/Google Chrome.app` | Chrome 的位置 |
+| `profile` | `~/Library/Application Support/Presenter/chrome-profile` | 专用 Chrome 的配置文件夹（登录状态在这里） |
+| `port` | `9222` | Chrome 远程调试端口（只在本机） |
+| `fullscreenOnLaunch` | `true` | 连上 Chrome 后自动移到投影屏并全屏 |
+| `captionHeightPercent` | `0` | 字幕条占投影屏高度的百分比；`0` = 用 `caption.heightPercent` |
+| `transcriptName` | `{slides}_{date}` | 字幕记录文件名：`{slides}` = Slides 标题，`{date}` = 日期，`{hour}` = 几点 |
+
+直播中改 `url` 存盘后马上打开那份 Slides（启动时写了网址的不换）；改 `chrome`、`profile`、`port` 要重新启动 Presenter。
+
+**原理**：专用 Chrome 带远程调试端口（只接受本机连接），Presenter 通过 Chrome 远程调试协议（CDP）发方向键、移动窗口，所以不需要“辅助功能”权限，焦点也不用在 Chrome 上。视频播放过以后键盘焦点会留在视频里（方向键就到不了放映），Presenter 每次翻页前先把焦点拿回放映。
+
 ## 文件说明
 
 | 文件 | 作用 |
 |---|---|
-| `src/` | 程序源代码（Swift，`build.sh` 把 `src/*.swift` 一起编译）：`main.swift` 启动；`AppDelegate.swift` 主程序的状态（存储属性），`AppDelegate+*.swift` 主程序按功能分开的部分（`+Launch` 启动和退出、`+Config` 读设置、`+Reload` 直播中重新读取设置、`+Timeline` 时间表、`+Window` 投影窗口、`+PDF`、`+GDrive`、`+Caption` 实时翻译、`+OBS` OBS 字幕、`+Glossary` 术语表、`+Transcript` 字幕记录、`+SlideMarks` 识别标记和停在第几页、`+Background` 后台识别、`+Review` 复查、`+HotKeys` 快捷键和使用统计、`+Preview` 内建屏预览、`+Restart` 重新启动、`+Upload` 上传、`+Menu` 菜单、`+Status` 定时检查和状态文字、`+Disk` 磁盘空间、`+HUD` 提示框）；`Config.swift` 设置与时间表；`HotKeys.swift` 快捷键；`Panels.swift` 投影窗口和提示框；`SlidePreview.swift` 内建屏预览；`WebAssets.swift` 内置网页；`LiveCaption.swift` 本机识别 + 翻译；`CaptionData.swift` 字幕数据；`CaptionServer.swift` OBS 字幕网页服务；`Glossary.swift` 术语表；`Review.swift` 字幕记录复查；`GDrive.swift`、`Upload.swift`、`PDFScan.swift`、`SlideText.swift`、`Log.swift`、`Util.swift` |
+| `src/` | 程序源代码（Swift，`build.sh` 把 `src/*.swift` 一起编译）：`main.swift` 启动；`AppDelegate.swift` 主程序的状态（存储属性），`AppDelegate+*.swift` 主程序按功能分开的部分（`+Launch` 启动和退出、`+Config` 读设置、`+Reload` 直播中重新读取设置、`+Timeline` 时间表、`+Window` 投影窗口、`+PDF`、`+GDrive`、`+Caption` 实时翻译、`+OBS` OBS 字幕、`+Glossary` 术语表、`+Transcript` 字幕记录、`+SlideMarks` 识别标记和停在第几页、`+Background` 后台识别、`+Review` 复查、`+HotKeys` 快捷键和使用统计、`+Preview` 内建屏预览、`+Restart` 重新启动、`+Upload` 上传、`+Menu` 菜单、`+Status` 定时检查和状态文字、`+Disk` 磁盘空间、`+HUD` 提示框、`+Slides` Google Slides 模式）；`Slides.swift` 控制专用 Chrome（Slides 模式）；`Config.swift` 设置与时间表；`HotKeys.swift` 快捷键；`Panels.swift` 投影窗口和提示框；`SlidePreview.swift` 内建屏预览；`WebAssets.swift` 内置网页；`LiveCaption.swift` 本机识别 + 翻译；`CaptionData.swift` 字幕数据；`CaptionServer.swift` OBS 字幕网页服务；`Glossary.swift` 术语表；`Review.swift` 字幕记录复查；`GDrive.swift`、`Upload.swift`、`PDFScan.swift`、`SlideText.swift`、`Log.swift`、`Util.swift` |
 | `build.sh` | 编译成 `Presenter.app`，打包 `Presenter-ready.zip`；`--release` 发布到 release 分支 |
-| `presenter.sh` | 彩排、启动、退出、自动启动（crontab）、更新、复查字幕记录、看日志 |
+| `presenter.sh` | 彩排、启动、Google Slides 模式、退出、自动启动（crontab）、更新、复查字幕记录、看日志 |
 | `config.json` | 时间表、PDF 文件夹和文件名规则、延长、实时翻译、术语表设置、快捷键 |
 | `config-local.json` | 本机设置：Drive 文件夹 ID、服务账号密钥、Kaleo 网页、音频输入设备等，覆盖 `config.json` 的同名项（不放进仓库，格式见 `config-local.example.json`） |
 | `gdrive-sa.json` | Google 服务账号密钥（凭证；不放进仓库，也不打包） |

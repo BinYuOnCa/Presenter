@@ -36,7 +36,8 @@ extension AppDelegate {
     func obsVisible() -> Bool {
         if obsHidden { return false }
         if cfg.obs.visibility == "auto" {
-            return captionVisible || captionAutoVisible(appNow())
+            // Slides 模式没有字幕时段：整场都算（投影上隐藏时线上照样有）
+            return captionVisible || captionAutoVisible(appNow()) || (slidesMode && captionToday)
         }
         return captionVisible
     }

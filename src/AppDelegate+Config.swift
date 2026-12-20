@@ -165,6 +165,18 @@ extension AppDelegate {
                 cfg.transcriptDefault = v.trimmingCharacters(in: .whitespaces)
             }
         }
+        if let s = obj["slides"] as? [String: Any] {
+            if let v = s["url"] as? String { cfg.slides.url = v.trimmingCharacters(in: .whitespaces) }
+            if let v = s["present"] as? Bool { cfg.slides.present = v }
+            if let v = s["chrome"] as? String, !v.trimmingCharacters(in: .whitespaces).isEmpty { cfg.slides.chrome = v.trimmingCharacters(in: .whitespaces) }
+            if let v = s["profile"] as? String, !v.trimmingCharacters(in: .whitespaces).isEmpty { cfg.slides.profile = v.trimmingCharacters(in: .whitespaces) }
+            if let v = s["port"] as? Int, v >= 1024, v <= 65535 { cfg.slides.port = v }
+            if let v = s["fullscreenOnLaunch"] as? Bool { cfg.slides.fullscreenOnLaunch = v }
+            if let v = s["captionHeightPercent"] as? Double, v == 0 || (v >= 5 && v <= 50) { cfg.slides.captionHeightPercent = v }
+            if let v = s["transcriptName"] as? String, !v.trimmingCharacters(in: .whitespaces).isEmpty {
+                cfg.slides.transcriptName = v.trimmingCharacters(in: .whitespaces)
+            }
+        }
         if let v = obj["hotkeyStats"] as? Bool { cfg.hotkeyStats = v }
         if let v = obj["autoReloadConfig"] as? Bool { cfg.autoReloadConfig = v }
         if let d = obj["disk"] as? [String: Any] {
@@ -314,6 +326,10 @@ extension AppDelegate {
     func computeCaptionDay() {
         if let f = captionForced {
             captionToday = f
+            return
+        }
+        if slidesMode {                 // Slides 模式哪天都可能用：不看 caption.when
+            captionToday = true
             return
         }
         let d = dateOverride ?? appNow()

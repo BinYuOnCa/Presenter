@@ -13,6 +13,7 @@ extension AppDelegate {
 
     /// 按日期、画面和时段，现在应不应该自动显示
     func captionAutoVisible(_ now: Date) -> Bool {
+        if slidesMode { return captionForced == true }   // Slides 模式：启动时隐藏（--caption 时一开始就显示）
         return captionToday && cfg.caption.showDuring.contains(currentScene.key) && captionInWindow(now)
     }
 
@@ -47,6 +48,7 @@ extension AppDelegate {
 
     /// 现在或 2 分钟内要显示实时翻译 → 需要载入网页
     func captionNeededSoon(_ now: Date) -> Bool {
+        if slidesMode { return captionToday }   // Slides 模式：识别一直准备好（照常记录），按 ⌃⌥T 马上有字
         if shouldShowCaption(now) || captionOverride == true { return true }
         if captionOverride == false || !captionToday { return false }
         guard let start = nextCaptionStart(now) else { return false }

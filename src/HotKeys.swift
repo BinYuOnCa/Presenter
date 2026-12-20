@@ -6,7 +6,7 @@ import Carbon
 enum HotAction: String, CaseIterable {
     case next, prev, first, last, black, extend, auto, caption, captionSource, captionLanguage
     case showOriginal, showTranslation, showBoth, sentenceMode, transcribe, obsCaption
-    case pdfNow, welcomeNow, clockNow, countdownNow, preview, restart, reloadConfig, quit
+    case pdfNow, welcomeNow, clockNow, countdownNow, preview, restart, reloadConfig, slidesFullscreen, quit
 
     var title: String {
         switch self {
@@ -33,6 +33,7 @@ enum HotAction: String, CaseIterable {
         case .preview: return "内建屏幻灯片预览 显示/隐藏"
         case .restart: return "重新启动 Presenter（连按两下；回到原来那页）"
         case .reloadConfig: return "重新读取设置（config-local.json / config.json，不用重开）"
+        case .slidesFullscreen: return "Google Slides 模式：Chrome 移到投影屏并全屏"
         case .quit: return "退出 Presenter"
         }
     }

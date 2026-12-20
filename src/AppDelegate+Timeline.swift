@@ -5,6 +5,11 @@ extension AppDelegate {
     // MARK: 时间表
 
     func buildTimeline(_ now: Date) {
+        if slidesMode {
+            timeline = []
+            writeLog("时间表：Google Slides 模式不用时间表（不会到点切换画面或退出）")
+            return
+        }
         if testMode {
             var t = Date(timeIntervalSince1970: ceil(now.timeIntervalSince1970) + 1)
             timeline = []
@@ -71,6 +76,7 @@ extension AppDelegate {
     }
 
     func sceneForEvent(_ i: Int) -> Scene {
+        if slidesMode { return .slides }
         guard i >= 0, i < timeline.count else { return .waiting }
         let e = timeline[i]
         switch e.show {
@@ -248,6 +254,9 @@ extension AppDelegate {
             showStage("clock", target: nil)
         case .countdown(let t):
             showStage("countdown", target: t)
+        case .slides:
+            closePDF()
+            layoutContent()             // 投影窗口只占字幕条（见 placeSlidesPanel）
         case .pdf(let key):
             if pdfShownKey != key { closePDF() }
             // 刚启动就在 PDF 时段（例如直播中重新启动）：不等下载，先显示 PDF 文件夹里已有的（回到原来那页）；

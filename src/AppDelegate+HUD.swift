@@ -7,7 +7,7 @@ extension AppDelegate {
     func showLaunchHUD() {
         if launchHUDShown { return }
         launchHUDShown = true
-        var title = "Presenter 已启动" + (testMode ? "（测试模式）" : "")
+        var title = "Presenter 已启动" + (slidesMode ? "：Google Slides 模式" : "") + (testMode ? "（测试模式）" : "")
         var note: String?
         if lateLaunch {
             title = "今天的时间表已结束，Presenter 将在几秒后退出"
@@ -32,9 +32,13 @@ extension AppDelegate {
         if let s = targetScreen() {
             writeLog("投影屏：\(screenLabel(s))")
         }
-        writeLog("PDF 文件夹：\(pdfFolderURL.path)")
-        for key in pdfKeys() { writeLog("\(pdfName(key)) 规则：\(rulePatterns[key] ?? "（无效）")") }
-        writeLog("延长：每次 +\(durationText(extendStep))；PDF 结束前 \(durationText(warnLead)) 提醒")
+        if slidesMode {
+            logSlidesSummary()
+        } else {
+            writeLog("PDF 文件夹：\(pdfFolderURL.path)")
+            for key in pdfKeys() { writeLog("\(pdfName(key)) 规则：\(rulePatterns[key] ?? "（无效）")") }
+            writeLog("延长：每次 +\(durationText(extendStep))；PDF 结束前 \(durationText(warnLead)) 提醒")
+        }
         writeLog("实时翻译：\(captionDayText())；网址 \(cfg.caption.url)；显示方式 \(captionMode)")
         writeLog("字幕来源：\(captionSourceText())；本机识别：\(recognizer == nil ? appleStatus : "可用")；音频输入 \(cfg.caption.apple.inputDevice)")
         if let names = recognizer?.inputNames() { writeLog("这台 Mac 的音频输入：" + names.joined(separator: "、")) }
@@ -42,7 +46,9 @@ extension AppDelegate {
             writeLog("Google Drive：rclone = \(exe.path)；\(gdriveAccountText)；文件夹 \(cfg.gdrive.folderId)；下载到 \(pdfFolderURL.path)")
         }
         writeLog("本机识别：整句翻译\(sentenceMode ? "开" : "关")（最多等 \(cfg.caption.apple.sentenceMaxSeconds) 秒，停顿 \(cfg.caption.apple.sentencePauseSeconds) 秒算一句）；翻译\(highFidelity ? "高保真" : "快速")；字幕记录\(cfg.caption.apple.saveTranscript ? "保存到 transcripts 文件夹" : "不保存")")
-        if cfg.caption.apple.saveTranscript {
+        if cfg.caption.apple.saveTranscript && slidesMode {
+            writeLog("字幕记录：transcripts/\(cfg.slides.transcriptName).txt（Slides 模式不按时段分文件）")
+        } else if cfg.caption.apple.saveTranscript {
             for r in transcriptRules { writeLog("字幕记录分文件：\(r.text)") }
             writeLog("字幕记录分文件：其他时间 → \(cfg.transcriptDefault).txt")
         }

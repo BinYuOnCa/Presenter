@@ -10,6 +10,7 @@ Presenter 是 Swift 程序，源代码在 `src/`（一个模块，`build.sh` 把
 ## 工作方式
 
 - 代码结构：`AppDelegate` 的存储属性都在 `src/AppDelegate.swift`（扩展里不能放存储属性，新加的状态变量也放那里，放进对应的分组）；方法按功能分在 `src/AppDelegate+*.swift`（`extension AppDelegate`）；和 `AppDelegate` 无关的类型、函数在其他文件。找函数：`grep -rn "func 名字" src/`。
+- **两种模式**：平时（时间表 + PDF）和 Google Slides 模式（`--slides`，`slidesMode`；`src/Slides.swift` 控制专用 Chrome，`src/AppDelegate+Slides.swift` 接进 Presenter）。加功能时想一下 Slides 模式下该怎样：快捷键在 `runInSlidesMode()` 里转给 Chrome 或提示“不可用”，菜单是 `addSlidesInfoMenu` / `addSlidesActionMenu`（平时是 `addTimelineInfoMenu` / `addTimelineActionMenu`），启动提示和状态行（`statusLines`、`captionDayText`）有 Slides 模式的分支。
 
 - 在功能分支上改：分支由用户自己建（git 写操作都由用户运行，我只列命令，只读命令可以自己跑）。改完不提交，交给用户 build、彩排、提交。
 - 代码注释、提示框、日志、菜单、文档全部用中文，延续现有风格：提示框写清楚“现在怎样 + 再按什么键恢复”，日志写清楚原因。
@@ -35,7 +36,7 @@ Presenter 是 Swift 程序，源代码在 `src/`（一个模块，`build.sh` 把
 ## B. 新增一个快捷键动作（6 处）
 
 1. **`enum HotAction`**（`src/HotKeys.swift`）：加一个 case，`title` 写中文说明（菜单和快捷键报告里显示）。
-2. **`run(_ action:)`**（`src/AppDelegate+HotKeys.swift`）：处理这个动作；会弹提示框的，提示里写“再按 \(hotkeyLabels[.xxx]) 恢复”。
+2. **`run(_ action:)`**（`src/AppDelegate+HotKeys.swift`）：处理这个动作（Slides 模式下没有意义的，加进 `runInSlidesMode()` 的“不可用”一组）；会弹提示框的，提示里写“再按 \(hotkeyLabels[.xxx]) 恢复”。
 3. **`defaultHotkeys`**（`src/Config.swift`）：默认按键。
 4. **`config.json` 的 `hotkeys`**：同样的默认按键（对齐现有格式）。
 5. **菜单**（`src/AppDelegate+Menu.swift`）：`menuNeedsUpdate` 里用 `addAction(menu, .xxx, "标题", #selector(menuXxx))`（会自动显示按键），并加 `@objc func menuXxx()`。

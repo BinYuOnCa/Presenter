@@ -32,50 +32,7 @@ extension AppDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        addInfo(menu, "时间表" + (testMode ? "（测试）" : "") + "：")
-        for (i, e) in timeline.enumerated() {
-            let mark = i == sceneIndex ? "▶ " : "　 "
-            var line = "\(mark)\(shortTime(e.at))  \(showLabel(e.show))"
-            if let u = holdUntil, holdIndex == i { line += "（已延长到 \(shortTime(u))）" }
-            addInfo(menu, line)
-        }
-        addInfo(menu, "当前：\(currentScene.label)" + (manual == nil ? "（自动）" : "（手动）"))
-        menu.addItem(NSMenuItem.separator())
-
-        // PDF：主菜单只放一行摘要和“重新下载”，其余放进“PDF 文件”二级菜单
-        addInfo(menu, "PDF：" + pdfSummary())
-        let gdOn = cfg.gdrive.enabled && !noGDrive
-        if gdOn && gdriveReady {
-            addAction(menu, nil, gdriveBusyKeys.isEmpty ? "从 Google Drive 重新下载" : "正在从 Google Drive 下载…（点击可排队再下载一次）",
-                      #selector(menuGDriveFetch))
-        }
-        let pdfItem = NSMenuItem(title: "PDF 文件", action: nil, keyEquivalent: "")
-        let pm = NSMenu()
-        addInfo(pm, "PDF 文件夹：\(pdfFolderURL.path)")
-        if scan.checked && !scan.readable { addInfo(pm, folderStatus()) }
-        for key in pdfKeys() { addInfo(pm, "\(pdfName(key))：\(pdfStatus(key))") }
-        if !scan.unused.isEmpty {
-            addInfo(pm, "注意：含今天日期但不符合规则（不会使用）：")
-            for name in scan.unused.prefix(6) { addInfo(pm, "　　\(name)") }
-        }
-        if gdOn {
-            pm.addItem(NSMenuItem.separator())
-            if gdriveReady {
-                addInfo(pm, "Google Drive 文件夹：\(cfg.gdrive.folderId)")
-                for key in pdfKeys() { addInfo(pm, "　\(pdfName(key))：\(gdriveStatus[key] ?? "—")") }
-            } else {
-                addInfo(pm, "Google Drive：⚠️ \(gdriveSetupProblem ?? "没有启用")")
-            }
-        }
-        pm.addItem(NSMenuItem.separator())
-        addAction(pm, nil, "重新检查 PDF / 重新载入当前 PDF", #selector(menuReload))
-        addAction(pm, nil, "打开 PDF 文件夹", #selector(menuOpenPDFFolder))
-        if gdOn && gdriveReady {
-            addAction(pm, nil, "在浏览器打开 Google Drive 文件夹", #selector(menuGDriveOpen))
-        }
-        pdfItem.submenu = pm
-        menu.addItem(pdfItem)
-        addJumpMenu(menu)
+        if slidesMode { addSlidesInfoMenu(menu) } else { addTimelineInfoMenu(menu) }
         if let sc = targetScreen() {
             addInfo(menu, "投影屏：✅ \(screenLabel(sc))")
         } else {
@@ -88,38 +45,7 @@ extension AppDelegate {
         }
         menu.addItem(NSMenuItem.separator())
 
-        addAction(menu, .extend, "延长当前画面 +\(durationText(extendStep))", #selector(menuExtend))
-        // 手动切换（到时间表的下一个时间点自动恢复）
-        var seen: [String] = []
-        for e in timeline where e.show != "quit" && !seen.contains(e.show) {
-            seen.append(e.show)
-            var title = "显示 \(showLabel(e.show))"
-            var action: HotAction?
-            var on = false
-            switch e.show {
-            case "welcome":
-                action = .welcomeNow
-                on = manual == .welcome
-            case "clock":
-                action = .clockNow
-                on = manual == .clock
-            case "countdown":
-                title = "开始倒计时（\(Int(countdownLength(at: -1))) 秒）"
-                action = .countdownNow
-                if case .countdown? = manual { on = true }
-            default:
-                on = manual == .pdf(e.show)
-            }
-            addAction(menu, action, title, #selector(menuShow(_:)), on: on, object: e.show)
-        }
-        addAction(menu, .pdfNow, "立即显示 PDF（当前或下一个）", #selector(menuPDFNow))
-        addAction(menu, .auto, "恢复按时间表（取消延长和手动切换）", #selector(menuAuto),
-                  on: manual == nil && holdUntil == nil)
-        addAction(menu, .black, "黑屏", #selector(menuBlack), on: !blackView.isHidden)
-        if cfg.preview.enabled {
-            addAction(menu, .preview, "幻灯片预览（本机屏幕角落：上一页 / 投影中 / 下一页）", #selector(menuPreviewToggle), on: previewOn)
-        }
-        addInfo(menu, "（手动切换到下一个时间点自动恢复按时间表）")
+        if slidesMode { addSlidesActionMenu(menu) } else { addTimelineActionMenu(menu) }
         menu.addItem(NSMenuItem.separator())
 
         // 实时翻译
@@ -133,10 +59,10 @@ extension AppDelegate {
         addAction(cm, .captionSource, "切换字幕来源", #selector(menuSourceToggle))
         cm.addItem(NSMenuItem.separator())
         addAction(cm, .caption, "显示/隐藏（切换）", #selector(menuCaptionToggle))
-        addAction(cm, nil, "自动（按日期和时间表）", #selector(menuCaptionAuto), on: captionOverride == nil)
+        addAction(cm, nil, slidesMode ? "自动（Slides 模式：启动时隐藏）" : "自动（按日期和时间表）", #selector(menuCaptionAuto), on: captionOverride == nil)
         addAction(cm, nil, "显示", #selector(menuCaptionOn), on: captionOverride == true)
         addAction(cm, nil, "隐藏", #selector(menuCaptionOff), on: captionOverride == false)
-        addInfo(cm, "（手动显示/隐藏到下一个自动开关时间为止）")
+        if !slidesMode { addInfo(cm, "（手动显示/隐藏到下一个自动开关时间为止）") }
         cm.addItem(NSMenuItem.separator())
         // 本机识别
         addInfo(cm, "本机识别：\(appleStatus)")
@@ -154,7 +80,7 @@ extension AppDelegate {
                 if let i = slideInfo[k], i.hasMarks { addInfo(cm, "　按幻灯片标记自动开关：\(pdfName(k)) \(i.rangesText)") }
             }
             if let t = slideStopAt { addInfo(cm, "　\(Int(max(0, t.timeIntervalSinceNow))) 秒后停止后台识别") }
-        } else {
+        } else if !slidesMode {
             addInfo(cm, "　今天的 PDF 里没有识别标记（不自动开关）")
         }
         addAction(cm, nil, "翻译质量：高保真（Apple Intelligence 可用时）", #selector(menuQualityHigh), on: highFidelity)
@@ -242,6 +168,90 @@ extension AppDelegate {
         let quit = NSMenuItem(title: "退出 Presenter", action: #selector(menuQuit), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
+    }
+
+    /// 时间表、当前画面、PDF（Slides 模式换成 addSlidesInfoMenu）
+    func addTimelineInfoMenu(_ menu: NSMenu) {
+        addInfo(menu, "时间表" + (testMode ? "（测试）" : "") + "：")
+        for (i, e) in timeline.enumerated() {
+            let mark = i == sceneIndex ? "▶ " : "　 "
+            var line = "\(mark)\(shortTime(e.at))  \(showLabel(e.show))"
+            if let u = holdUntil, holdIndex == i { line += "（已延长到 \(shortTime(u))）" }
+            addInfo(menu, line)
+        }
+        addInfo(menu, "当前：\(currentScene.label)" + (manual == nil ? "（自动）" : "（手动）"))
+        menu.addItem(NSMenuItem.separator())
+
+        // PDF：主菜单只放一行摘要和“重新下载”，其余放进“PDF 文件”二级菜单
+        addInfo(menu, "PDF：" + pdfSummary())
+        let gdOn = cfg.gdrive.enabled && !noGDrive
+        if gdOn && gdriveReady {
+            addAction(menu, nil, gdriveBusyKeys.isEmpty ? "从 Google Drive 重新下载" : "正在从 Google Drive 下载…（点击可排队再下载一次）",
+                      #selector(menuGDriveFetch))
+        }
+        let pdfItem = NSMenuItem(title: "PDF 文件", action: nil, keyEquivalent: "")
+        let pm = NSMenu()
+        addInfo(pm, "PDF 文件夹：\(pdfFolderURL.path)")
+        if scan.checked && !scan.readable { addInfo(pm, folderStatus()) }
+        for key in pdfKeys() { addInfo(pm, "\(pdfName(key))：\(pdfStatus(key))") }
+        if !scan.unused.isEmpty {
+            addInfo(pm, "注意：含今天日期但不符合规则（不会使用）：")
+            for name in scan.unused.prefix(6) { addInfo(pm, "　　\(name)") }
+        }
+        if gdOn {
+            pm.addItem(NSMenuItem.separator())
+            if gdriveReady {
+                addInfo(pm, "Google Drive 文件夹：\(cfg.gdrive.folderId)")
+                for key in pdfKeys() { addInfo(pm, "　\(pdfName(key))：\(gdriveStatus[key] ?? "—")") }
+            } else {
+                addInfo(pm, "Google Drive：⚠️ \(gdriveSetupProblem ?? "没有启用")")
+            }
+        }
+        pm.addItem(NSMenuItem.separator())
+        addAction(pm, nil, "重新检查 PDF / 重新载入当前 PDF", #selector(menuReload))
+        addAction(pm, nil, "打开 PDF 文件夹", #selector(menuOpenPDFFolder))
+        if gdOn && gdriveReady {
+            addAction(pm, nil, "在浏览器打开 Google Drive 文件夹", #selector(menuGDriveOpen))
+        }
+        pdfItem.submenu = pm
+        menu.addItem(pdfItem)
+        addJumpMenu(menu)
+    }
+
+    /// 延长、手动切换画面、黑屏、预览（Slides 模式换成 addSlidesActionMenu）
+    func addTimelineActionMenu(_ menu: NSMenu) {
+        addAction(menu, .extend, "延长当前画面 +\(durationText(extendStep))", #selector(menuExtend))
+        // 手动切换（到时间表的下一个时间点自动恢复）
+        var seen: [String] = []
+        for e in timeline where e.show != "quit" && !seen.contains(e.show) {
+            seen.append(e.show)
+            var title = "显示 \(showLabel(e.show))"
+            var action: HotAction?
+            var on = false
+            switch e.show {
+            case "welcome":
+                action = .welcomeNow
+                on = manual == .welcome
+            case "clock":
+                action = .clockNow
+                on = manual == .clock
+            case "countdown":
+                title = "开始倒计时（\(Int(countdownLength(at: -1))) 秒）"
+                action = .countdownNow
+                if case .countdown? = manual { on = true }
+            default:
+                on = manual == .pdf(e.show)
+            }
+            addAction(menu, action, title, #selector(menuShow(_:)), on: on, object: e.show)
+        }
+        addAction(menu, .pdfNow, "立即显示 PDF（当前或下一个）", #selector(menuPDFNow))
+        addAction(menu, .auto, "恢复按时间表（取消延长和手动切换）", #selector(menuAuto),
+                  on: manual == nil && holdUntil == nil)
+        addAction(menu, .black, "黑屏", #selector(menuBlack), on: !blackView.isHidden)
+        if cfg.preview.enabled {
+            addAction(menu, .preview, "幻灯片预览（本机屏幕角落：上一页 / 投影中 / 下一页）", #selector(menuPreviewToggle), on: previewOn)
+        }
+        addInfo(menu, "（手动切换到下一个时间点自动恢复按时间表）")
     }
 
     @objc func menuShow(_ sender: NSMenuItem) {
