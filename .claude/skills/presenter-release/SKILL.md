@@ -32,7 +32,7 @@ git log -1 --format='%s' release        # 上一个发布版本，如“Presente
 ```bash
 mkdir -p "$TMPDIR/mc"
 xcrun swiftc -typecheck -swift-version 5 -target arm64-apple-macos11.0 \
-  -module-cache-path "$TMPDIR/mc" presenter.swift 2>&1 | grep error
+  -module-cache-path "$TMPDIR/mc" src/*.swift 2>&1 | grep error
 ```
 
 逐项检查，有问题先在功能分支上改好：
