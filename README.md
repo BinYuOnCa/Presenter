@@ -36,7 +36,7 @@ cd ~/GitRepos/Presenter
   要更早的版本：`git checkout <提交号>` 切到那个源代码版本，重新 `./build.sh` 即可。
 - 发布和打包的内容只有：`Presenter.app`、`config.json`、`config-local.example.json`、`stage.html`、两个通用术语表、`presenter.sh`、说明文档。
   **不含**任何 `*-local.*` 文件、服务账号密钥、rclone、日志和字幕记录。
-- 只有改了 `presenter.swift` 才需要重新编译；改 `config-local.json`、`stage-local.html`、术语表、Logo 不用。
+- 只有改了 `src/` 里的源代码才需要重新编译；改 `config-local.json`、`stage-local.html`、术语表、Logo 不用。
 
 ## 二、装到直播用的 MacBook Air（或其他电脑）
 
@@ -629,7 +629,7 @@ macOS 15 起不允许只用 Option（⌥）或 Option+Shift 的全局快捷键�
 
 | 文件 | 作用 |
 |---|---|
-| `presenter.swift` | 程序源代码 |
+| `src/` | 程序源代码（Swift，`build.sh` 把 `src/*.swift` 一起编译）：`main.swift` 启动；`AppDelegate.swift` 主程序（时间表、画面、菜单、字幕控制）；`Config.swift` 设置与时间表；`HotKeys.swift` 快捷键；`Panels.swift` 投影窗口和提示框；`SlidePreview.swift` 内建屏预览；`WebAssets.swift` 内置网页；`LiveCaption.swift` 本机识别 + 翻译；`CaptionData.swift` 字幕数据；`CaptionServer.swift` OBS 字幕网页服务；`Glossary.swift` 术语表；`Review.swift` 字幕记录复查；`GDrive.swift`、`Upload.swift`、`PDFScan.swift`、`SlideText.swift`、`Log.swift`、`Util.swift` |
 | `build.sh` | 编译成 `Presenter.app`，打包 `Presenter-ready.zip`；`--release` 发布到 release 分支 |
 | `presenter.sh` | 彩排、启动、退出、自动启动（crontab）、更新、复查字幕记录、看日志 |
 | `config.json` | 时间表、PDF 文件夹和文件名规则、延长、实时翻译、术语表设置、快捷键 |

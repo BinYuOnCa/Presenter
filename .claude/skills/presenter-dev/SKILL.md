@@ -1,11 +1,11 @@
 ---
 name: presenter-dev
-description: 给 Presenter 加功能或改功能时的检查清单：新增设置项（config.json）、新增快捷键动作、新增启动参数或 presenter.sh 命令时各要改哪几处，以及直播安全、文档、类型检查、交给用户彩排的做法。改 presenter.swift、加设置、加快捷键、加菜单项时使用。
+description: 给 Presenter 加功能或改功能时的检查清单：新增设置项（config.json）、新增快捷键动作、新增启动参数或 presenter.sh 命令时各要改哪几处，以及直播安全、文档、类型检查、交给用户彩排的做法。改 src/ 里的源代码、加设置、加快捷键、加菜单项时使用。
 ---
 
 # Presenter 开发检查清单
 
-Presenter 是单文件 Swift 程序 `presenter.swift`（AppKit + WebKit + PDFKit + Carbon 热键），配合 `config.json` / `config-local.json`、`stage.html`、`presenter.sh`、`build.sh`。用户是教会直播的操作者，**任何改动都要考虑直播中的安全**。
+Presenter 是 Swift 程序，源代码在 `src/`（一个模块，`build.sh` 把 `src/*.swift` 一起编译；AppKit + WebKit + PDFKit + Carbon 热键；各文件分工见 README 的“文件说明”），配合 `config.json` / `config-local.json`、`stage.html`、`presenter.sh`、`build.sh`。用户是教会直播的操作者，**任何改动都要考虑直播中的安全**。
 
 ## 工作方式
 
@@ -42,7 +42,7 @@ Presenter 是单文件 Swift 程序 `presenter.swift`（AppKit + WebKit + PDFKit
 选键规则：
 - 必须带 `ctrl` 或 `cmd`（macOS 15 起不允许只用 ⌥ / ⌥⇧ 的全局快捷键）。不带修饰键的只有 PageUp/PageDown/Home/End/F 键。
 - **不要选和常用键只差一个 ⇧ 的组合**：直播中按错会触发另一个动作（例如没用 ⌃⌥⇧C 当“重新读取设置”，因为 ⌃⌥C 是关 OBS 字幕）。
-- 先查已用的：`grep -n -A25 "let defaultHotkeys" presenter.swift`。
+- 先查已用的：`grep -n -A25 "let defaultHotkeys" src/Config.swift`。
 - 和 OBS 冲突的会在启动时自动避开（`loadOBSBindings`），不用手动处理；快捷键使用统计（`hotkey-usage.csv`）自动包含新动作。
 
 ## C. 新增启动参数或 presenter.sh 命令
@@ -57,7 +57,7 @@ Presenter 是单文件 Swift 程序 `presenter.swift`（AppKit + WebKit + PDFKit
    ```bash
    mkdir -p "$TMPDIR/mc"
    xcrun swiftc -typecheck -swift-version 5 -target arm64-apple-macos11.0 \
-     -module-cache-path "$TMPDIR/mc" presenter.swift 2>&1 | grep error
+     -module-cache-path "$TMPDIR/mc" src/*.swift 2>&1 | grep error
    ```
    本机识别相关代码在 `#if compiler(>=6.2)` 和 `@available(macOS 26.0, *)` 里，这台机器的 SDK 会一起检查。
 2. **能在 sandbox 里单独验证的小逻辑**（正则、文字处理、JSON 解析）：在 `$TMPDIR` 写一个小 swift 文件编译运行验证。

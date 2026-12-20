@@ -1,5 +1,5 @@
 #!/bin/bash
-# 编译 Presenter.app（改了 presenter.swift 才需要重新编译）
+# 编译 Presenter.app（改了 src/ 里的源代码才需要重新编译）
 # 生成 Apple 芯片（M1 及以后）版本，需 macOS 11 及以上。
 #
 #   ./build.sh                 编译，并打包 Presenter-ready.zip（只含发布文件，不含 *-local.*、凭证、日志）
@@ -105,7 +105,7 @@ if ! xcrun swiftc -O -swift-version 5 \
      -target arm64-apple-macos11.0 \
      -framework Cocoa -framework WebKit -framework PDFKit -framework Carbon -framework Network \
      ${EXTRA[@]+"${EXTRA[@]}"} \
-     presenter.swift -o "$TMP/Presenter"; then
+     src/*.swift -o "$TMP/Presenter"; then
   echo "❌ 编译失败，请把上面的错误信息发给我"
   exit 1
 fi
