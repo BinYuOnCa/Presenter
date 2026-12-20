@@ -152,7 +152,12 @@ final class CDPSocket {
                 guard let self = self else { return }
                 switch result {
                 case .failure(let err):
-                    self.lost(err.localizedDescription + "（如果是 403：Chrome 没带 --remote-allow-origins，退出专用 Chrome 后由 Presenter 重新打开）")
+                    // 握手被拒（403）多半是 Chrome 不是 Presenter 打开的（没带 --remote-allow-origins）；正常关掉 Chrome 不加这句
+                    var why = err.localizedDescription
+                    if (err as NSError).code == NSURLErrorBadServerResponse || why.contains("403") {
+                        why += "（Chrome 拒绝连接：可能不是 Presenter 打开的 Chrome，没带 --remote-allow-origins。退出专用 Chrome 后点菜单“重新连接 Chrome”）"
+                    }
+                    self.lost(why)
                 case .success(let message):
                     var data: Data?
                     switch message {

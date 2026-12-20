@@ -665,7 +665,7 @@ cd ~/Presenter
 - `⌃⌥F`：Chrome 移到投影屏并全屏（投影线重新接过、窗口被移开时用；已经在投影屏全屏的不动）。
 - `⌃⌥B` 黑屏：Presenter 盖一整屏黑，再按恢复。
 - `⌃⌥E`、`⌃⌥R`、`⌃⌥P`、`⌃⌥V` 在这个模式下不起作用（按了会提示）。
-- 菜单栏图标显示 `▶Slides`；没连上 Chrome 时前面有 ⚠️，菜单里写着原因，点 **重新连接 Chrome**（Chrome 被关掉了会重新打开）。
+- 菜单栏图标显示 `▶Slides`；没连上 Chrome 时前面有 ⚠️，菜单里写着原因，点 **重新连接 Chrome**（Chrome 被关掉了会重新打开，并自动移到投影屏全屏）。
 - 退出 Presenter 时 Chrome 保持打开，放映不受影响。重新启动 Presenter（`⌃⌥⇧R` 连按两下）后自动连回去，已经在投影屏全屏的 Chrome 不会动。
 
 **音频和视频**（第 0 步实验的结果，见 `tools/slides-spike/README.md`）

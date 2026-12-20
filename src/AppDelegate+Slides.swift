@@ -37,7 +37,7 @@ extension AppDelegate {
         s.start(url: url)
     }
 
-    /// 连上（或换了）标签页。启动后第一次连上时移到投影屏并全屏（slides.fullscreenOnLaunch）
+    /// 连上（或换了）标签页。启动后、菜单“重新连接”后第一次连上时移到投影屏并全屏（slides.fullscreenOnLaunch；已经在投影屏全屏的不动）
     func slidesConnected() {
         guard !slidesFullscreenDone else { return }
         slidesFullscreenDone = true
@@ -161,6 +161,7 @@ extension AppDelegate {
     @objc func menuSlidesReconnect() {
         guard let s = slides else { return }
         writeLog("Slides：重新连接 Chrome（菜单）")
+        slidesFullscreenDone = false    // 连上后再自动全屏一次（Chrome 重新打开时窗口在内建屏上）
         s.start(url: s.url ?? slidesTargetURL())
         infoHUD.show("正在重新连接 Chrome…（Chrome 关了会重新打开）", on: builtInScreen(), seconds: 3)
     }
