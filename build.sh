@@ -101,7 +101,8 @@ else
 fi
 
 echo "▶ 正在编译（Apple 芯片 arm64）…"
-if ! xcrun swiftc -O -swift-version 5 \
+# -wmo：src/ 里的文件作为一个整体优化（拆成多个文件后，不加它就只在每个文件内部优化）
+if ! xcrun swiftc -O -wmo -swift-version 5 \
      -target arm64-apple-macos11.0 \
      -framework Cocoa -framework WebKit -framework PDFKit -framework Carbon -framework Network \
      ${EXTRA[@]+"${EXTRA[@]}"} \
