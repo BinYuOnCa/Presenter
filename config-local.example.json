@@ -12,6 +12,10 @@
       "inputDevice": "Maono ProStudio 2x2 Lite"
     }
   },
+  "_slides说明": "Google Slides 模式默认打开的 Slides（./presenter.sh slides 后面没写网址时用）。编辑网址也可以，会换成放映网址。不用 Slides 模式就删掉这一项。",
+  "slides": {
+    "url": "https://docs.google.com/presentation/d/……/edit"
+  },
   "_upload说明": "上传记录到 Google Drive：url = Apps Script 网页应用网址（/exec 结尾）；token = 暗号，和脚本属性 TOKEN 一样。不上传就删掉这一项。设置步骤见 README“上传记录到 Google Drive”。",
   "upload": {
     "url": "https://script.google.com/macros/s/……/exec",
