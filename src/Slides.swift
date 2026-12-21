@@ -596,4 +596,102 @@ final class SlidesChrome {
             }
         }
     }
+
+    // MARK: 内建屏预览用：放映到第几页、整份 Slides 的 PDF
+    //
+    // 2026-12-20 在 Air 上诊断（86 页的 Slides）：
+    // · 放映页里 .punch-viewer-svgpage-a11yelement 的文字是“Slide 26 of 86:”，每次换页马上更新；网址 ?slide=id.… 也跟着变（只有页 ID，没有页号）
+    // · 视频页第一次按“下一页”只开始播放视频，页号不变 → 不能靠数按键，要从放映读
+    // · 在放映页里 fetch 导出网址失败（跳到 googleusercontent.com 的下载服务器，跨网站被挡）；
+    //   用 Chrome 的登录 cookie 由 Presenter 自己下载可以：25 MB、33 秒，页数和放映一样
+
+    /// 放映现在第几页（从 1 算）、共几页；不在放映（编辑页、读不到）时 nil
+    func currentPage(done: @escaping ((index: Int, total: Int)?) -> Void) {
+        let js = """
+        (() => {
+          const pf = [...document.querySelectorAll('iframe')].find(f => /\\/(local)?present/.test(f.src || ''));
+          let doc = document;
+          if (pf) { try { doc = pf.contentDocument; } catch (e) { return ''; } }
+          if (!doc) return '';
+          const all = [...doc.querySelectorAll('.punch-viewer-svgpage-a11yelement')];
+          const a = all.find(e => e.offsetParent !== null) || all[0];
+          const t = a ? (a.getAttribute('aria-label') || a.textContent || '') : '';
+          const m = t.match(/(\\d+)\\D+(\\d+)/);
+          return m ? m[1] + '/' + m[2] : '';
+        })()
+        """
+        guard let p = page, p.isOpen else { done(nil); return }
+        p.send("Runtime.evaluate", ["expression": js, "returnByValue": true], timeout: 2) { r in
+            guard case .success(let res) = r, let v = (res["result"] as? [String: Any])?["value"] as? String else { done(nil); return }
+            let n = v.split(separator: "/").compactMap { Int($0) }
+            guard n.count == 2, n[0] >= 1, n[0] <= n[1] else { done(nil); return }
+            done((n[0], n[1]))
+        }
+    }
+
+    /// 正在控制的 Slides 的 PDF 下载网址（多个 Google 帐号时网址里有 /u/1/，照样带上）
+    private var exportPDFURL: URL? {
+        guard let r = tabURL.range(of: #"/presentation/(u/[0-9]+/)?d/[^/?#]+"#, options: .regularExpression),
+              !tabURL[r].contains("/d/e/") else { return nil }
+        return URL(string: "https://docs.google.com" + tabURL[r] + "/export/pdf")
+    }
+
+    /// 下载整份 Slides 的 PDF 存到 file：从 Chrome 读出 docs.google.com 的登录 cookie，Presenter 自己下载。
+    /// cookie 只在内存里用这一次，不写进日志或文件；跳到别的网站（下载服务器）时不带。
+    /// done(nil, 字节数) = 存好了；done(原因, 0) = 没成功
+    func downloadPDF(to file: URL, done: @escaping (String?, Int) -> Void) {
+        guard let u = exportPDFURL else { done("控制的标签页不是 Slides", 0); return }
+        guard let p = page, p.isOpen else { done("没连上 Chrome", 0); return }
+        p.send("Browser.getVersion") { rv in
+            let ua = (try? rv.get())?["userAgent"] as? String
+            p.send("Network.getCookies", ["urls": [u.absoluteString]]) { rc in
+                let cookies: [[String: Any]]
+                switch rc {
+                case .success(let res): cookies = res["cookies"] as? [[String: Any]] ?? []
+                case .failure(let e): done("读不到 Chrome 的登录：\(e.localizedDescription)", 0); return
+                }
+                let header = cookies.compactMap { c -> String? in
+                    guard let n = c["name"] as? String, let v = c["value"] as? String else { return nil }
+                    return n + "=" + v
+                }.joined(separator: "; ")
+                var req = URLRequest(url: u, timeoutInterval: 60)
+                req.setValue(header, forHTTPHeaderField: "Cookie")
+                if let ua = ua { req.setValue(ua, forHTTPHeaderField: "User-Agent") }
+                let cfg = URLSessionConfiguration.ephemeral
+                cfg.httpShouldSetCookies = false
+                cfg.httpCookieAcceptPolicy = .never
+                cfg.timeoutIntervalForResource = 300
+                let session = URLSession(configuration: cfg, delegate: CookieOnlyForDocs(), delegateQueue: .main)
+                session.dataTask(with: req) { data, resp, err in
+                    session.finishTasksAndInvalidate()
+                    let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                    if let err = err { done(err.localizedDescription, 0); return }
+                    guard let d = data, status == 200, d.starts(with: Array("%PDF".utf8)) else {
+                        let type = (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? "?"
+                        let hint = status == 200 ? "（多半是 Chrome 没登录能看这份 Slides 的 Google 帐号）" : ""
+                        done("HTTP \(status)，\(type)，不是 PDF\(hint)", 0)
+                        return
+                    }
+                    do {
+                        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try d.write(to: file, options: .atomic)
+                    } catch {
+                        done("存不进 \(file.path)：\(error.localizedDescription)", 0)
+                        return
+                    }
+                    done(nil, d.count)
+                }.resume()
+            }
+        }
+    }
+}
+
+/// 下载 PDF 时跳到别的网站（例如 Google 的下载服务器）就不带 docs.google.com 的 cookie
+private final class CookieOnlyForDocs: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        var r = request
+        if r.url?.host != "docs.google.com" { r.setValue(nil, forHTTPHeaderField: "Cookie") }
+        completionHandler(r)
+    }
 }
