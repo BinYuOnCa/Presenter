@@ -664,9 +664,18 @@ cd ~/Presenter
 - 翻页：`⌃⌥→` / `⌃⌥←`，焦点在 OBS、终端等其他程序也可以；`⌃⌥1` 回到第一页。视频播放中也能翻页。
 - `⌃⌥F`：Chrome 移到投影屏并全屏（投影线重新接过、窗口被移开时用；已经在投影屏全屏的不动）。
 - `⌃⌥B` 黑屏：Presenter 盖一整屏黑，再按恢复。
-- `⌃⌥E`、`⌃⌥R`、`⌃⌥P`、`⌃⌥V` 在这个模式下不起作用（按了会提示）。
+- `⌃⌥V` 幻灯片预览（2.6 (2) 起）：放映中 Air 屏幕左下角显示 **上一页 / 投影中（红框）/ 下一页**，和平时一样，见下面“幻灯片预览”。
+- `⌃⌥E`、`⌃⌥R`、`⌃⌥P` 在这个模式下不起作用（按了会提示）。
 - 菜单栏图标显示 `▶Slides`；没连上 Chrome 时前面有 ⚠️，菜单里写着原因，点 **重新连接 Chrome**（Chrome 被关掉了会重新打开，并自动移到投影屏全屏）。
 - 退出 Presenter 时 Chrome 保持打开，放映不受影响。重新启动 Presenter（`⌃⌥⇧R` 连按两下）后自动连回去，已经在投影屏全屏的 Chrome 不会动。
+
+**幻灯片预览**（2.6 (2) 起）
+- 缩略图来自整份 Slides 的 PDF：Presenter 借专用 Chrome 的 Google 登录下载（登录信息只在下载时用，不存），存在 `slides-cache/文件ID.pdf`。大的 Slides 要半分钟以上（86 页、25 MB 约 33 秒），下载期间没有预览（有上次下载的先用上次的）。
+- 30 分钟内下载过的不再下载（直播中重新启动 Presenter 不必再下）。**Slides 改过以后**：菜单栏图标 › **重新下载预览**。
+- 放映到第几页每秒问一次 Chrome（翻页后马上也问），所以视频页“按一下只是开始播放”、在 Chrome 里用鼠标翻页都不会错位；换页记进日志“Slides：放映第 N/M 页”。
+- 放映的页数和 PDF 对不上时（加减过页，或有**跳过的页**）不显示预览，菜单里写着原因；页数对不上时会自动重新下载一次。
+- 动画都显示成播完的样子，视频显示封面。没有每页标题。
+- 60 天没用过的 PDF 启动时自动删掉。`preview.enabled` 是 `false` 时不下载。
 
 **音频和视频**（第 0 步实验的结果，见 `tools/slides-spike/README.md`）
 - 音频：在 Slides 里设成“自动播放”，翻到那页就播放。
@@ -694,7 +703,7 @@ cd ~/Presenter
 
 | 文件 | 作用 |
 |---|---|
-| `src/` | 程序源代码（Swift，`build.sh` 把 `src/*.swift` 一起编译）：`main.swift` 启动；`AppDelegate.swift` 主程序的状态（存储属性），`AppDelegate+*.swift` 主程序按功能分开的部分（`+Launch` 启动和退出、`+Config` 读设置、`+Reload` 直播中重新读取设置、`+Timeline` 时间表、`+Window` 投影窗口、`+PDF`、`+GDrive`、`+Caption` 实时翻译、`+OBS` OBS 字幕、`+Glossary` 术语表、`+Transcript` 字幕记录、`+SlideMarks` 识别标记和停在第几页、`+Background` 后台识别、`+Review` 复查、`+HotKeys` 快捷键和使用统计、`+Preview` 内建屏预览、`+Restart` 重新启动、`+Upload` 上传、`+Menu` 菜单、`+Status` 定时检查和状态文字、`+Disk` 磁盘空间、`+HUD` 提示框、`+Slides` Google Slides 模式）；`Slides.swift` 控制专用 Chrome（Slides 模式）；`Config.swift` 设置与时间表；`HotKeys.swift` 快捷键；`Panels.swift` 投影窗口和提示框；`SlidePreview.swift` 内建屏预览；`WebAssets.swift` 内置网页；`LiveCaption.swift` 本机识别 + 翻译；`CaptionData.swift` 字幕数据；`CaptionServer.swift` OBS 字幕网页服务；`Glossary.swift` 术语表；`Review.swift` 字幕记录复查；`GDrive.swift`、`Upload.swift`、`PDFScan.swift`、`SlideText.swift`、`Log.swift`、`Util.swift` |
+| `src/` | 程序源代码（Swift，`build.sh` 把 `src/*.swift` 一起编译）：`main.swift` 启动；`AppDelegate.swift` 主程序的状态（存储属性），`AppDelegate+*.swift` 主程序按功能分开的部分（`+Launch` 启动和退出、`+Config` 读设置、`+Reload` 直播中重新读取设置、`+Timeline` 时间表、`+Window` 投影窗口、`+PDF`、`+GDrive`、`+Caption` 实时翻译、`+OBS` OBS 字幕、`+Glossary` 术语表、`+Transcript` 字幕记录、`+SlideMarks` 识别标记和停在第几页、`+Background` 后台识别、`+Review` 复查、`+HotKeys` 快捷键和使用统计、`+Preview` 内建屏预览、`+Restart` 重新启动、`+Upload` 上传、`+Menu` 菜单、`+Status` 定时检查和状态文字、`+Disk` 磁盘空间、`+HUD` 提示框、`+Slides` Google Slides 模式、`+SlidesPreview` 它的内建屏预览）；`Slides.swift` 控制专用 Chrome（Slides 模式）；`Config.swift` 设置与时间表；`HotKeys.swift` 快捷键；`Panels.swift` 投影窗口和提示框；`SlidePreview.swift` 内建屏预览；`WebAssets.swift` 内置网页；`LiveCaption.swift` 本机识别 + 翻译；`CaptionData.swift` 字幕数据；`CaptionServer.swift` OBS 字幕网页服务；`Glossary.swift` 术语表；`Review.swift` 字幕记录复查；`GDrive.swift`、`Upload.swift`、`PDFScan.swift`、`SlideText.swift`、`Log.swift`、`Util.swift` |
 | `build.sh` | 编译成 `Presenter.app`，打包 `Presenter-ready.zip`；`--release` 发布到 release 分支 |
 | `presenter.sh` | 彩排、启动、Google Slides 模式、退出、自动启动（crontab）、更新、复查字幕记录、看日志 |
 | `config.json` | 时间表、PDF 文件夹和文件名规则、延长、实时翻译、术语表设置、快捷键 |

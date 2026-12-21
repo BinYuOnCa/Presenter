@@ -230,6 +230,7 @@ extension AppDelegate {
             captionTick(now)
         }
         if tickCount % 10 == 0 { checkEndWarning(now) }
+        if slidesMode && tickCount % 20 == 0 { slidesAskPage() }   // 约每秒：放映到第几页（预览用）
         previewTick()
         updateStatusTitle(now)
     }

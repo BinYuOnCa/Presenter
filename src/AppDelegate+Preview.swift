@@ -13,6 +13,7 @@ extension AppDelegate {
 
     /// 每次 tick 调用：投影上正在显示 PDF 就更新预览（页码、黑屏、标题、屏幕有变化才重画），否则隐藏
     func previewTick() {
+        if slidesMode { slidesPreviewTick(); return }
         guard cfg.preview.enabled, previewOn, !restarting, let key = pdfShownKey, !pdfView.isHidden,
               panel.isVisible, let d = pdfView.document, let p = pdfView.currentPage,
               let screen = previewScreen() else {
@@ -37,9 +38,11 @@ extension AppDelegate {
         previewOn = on
         previewKey = ""
         writeLog(on ? "幻灯片预览：显示" : "幻灯片预览：隐藏")
-        var msg = on ? "幻灯片预览：显示（投影上是 PDF 时出现在屏幕角落）" : "幻灯片预览：隐藏"
+        var msg = on ? (slidesMode ? "幻灯片预览：显示（Slides 放映中、PDF 下载好了以后出现在屏幕角落）"
+                                   : "幻灯片预览：显示（投影上是 PDF 时出现在屏幕角落）") : "幻灯片预览：隐藏"
         if let k = hotkeyLabels[.preview] { msg += "\n再按 \(k) " + (on ? "隐藏" : "显示") }
         infoHUD.show(msg, on: builtInScreen(), seconds: 3)
+        if slidesMode { slidesAskPage() }
         previewTick()
     }
 }

@@ -32,6 +32,7 @@ extension AppDelegate {
             port: cfg.slides.port))
         s.onConnected = { [weak self] in self?.slidesConnected() }
         slides = s
+        cleanSlidesCache()
         let url = slidesTargetURL()
         writeLog("Google Slides 模式：" + (url.map { "打开 \($0)" } ?? "没指定网址，控制 Chrome 里开着的 Slides"))
         s.start(url: url)
@@ -39,6 +40,7 @@ extension AppDelegate {
 
     /// 连上（或换了）标签页。启动后、菜单“重新连接”后第一次连上时移到投影屏并全屏（slides.fullscreenOnLaunch；已经在投影屏全屏的不动）
     func slidesConnected() {
+        slidesPreviewCheckDeck()
         guard !slidesFullscreenDone else { return }
         slidesFullscreenDone = true
         guard cfg.slides.fullscreenOnLaunch else { return }
@@ -68,7 +70,12 @@ extension AppDelegate {
     /// 翻页键送给 Chrome；送不到时在内建屏提示（直播中要马上知道）
     func slidesKey(_ k: SlidesKey) {
         slides?.sendKey(k) { [weak self] err in
-            guard let self = self, let e = err else { return }
+            guard let self = self else { return }
+            guard let e = err else {
+                // 预览马上跟上（不等每秒一次的查询）
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.slidesAskPage() }
+                return
+            }
             self.infoHUD.show("⚠️ \(k.title)没有送到 Chrome：\(e)\n菜单 › 重新连接 Chrome（Chrome 关了会重新打开）", on: self.builtInScreen(), seconds: 6)
         }
     }
@@ -81,7 +88,7 @@ extension AppDelegate {
         case .first: slidesKey(.first)
         case .last: slidesKey(.last)
         case .slidesFullscreen: slidesFullscreen(why: "快捷键", announce: true)
-        case .extend, .auto, .pdfNow, .welcomeNow, .clockNow, .countdownNow, .preview:
+        case .extend, .auto, .pdfNow, .welcomeNow, .clockNow, .countdownNow:
             infoHUD.show("Google Slides 模式没有时间表和 PDF：“\(action.title)”不可用", on: builtInScreen(), seconds: 4)
         default:
             return false
@@ -134,7 +141,8 @@ extension AppDelegate {
                  + (slidesURLArg != nil ? "（--slides）" : "") + (c.present ? "；打开放映网址" : "；打开原网址")
                  + "；Chrome \(c.chrome)；配置文件 \(slidesProfileDir)；端口 \(c.port)"
                  + "；启动后" + (c.fullscreenOnLaunch ? "自动移到投影屏全屏" : "不自动全屏")
-                 + "；字幕条高 \(Int(slidesStripPercent))%（启动时隐藏）；字幕记录 \(c.transcriptName).txt")
+                 + "；字幕条高 \(Int(slidesStripPercent))%（启动时隐藏）；字幕记录 \(c.transcriptName).txt"
+                 + "；内建屏预览" + (cfg.preview.enabled ? "（PDF 存在 slides-cache/）" : "已关闭（preview.enabled）"))
     }
 
     // MARK: Slides 模式的菜单
@@ -143,6 +151,7 @@ extension AppDelegate {
         addInfo(menu, "Google Slides 模式" + (testMode ? "（测试）" : "") + "：没有时间表，不会自动切换画面或退出")
         addInfo(menu, slidesStatusText())
         if let u = slides?.url { addInfo(menu, "网址：" + (u.count > 90 ? String(u.prefix(90)) + "…" : u)) }
+        if cfg.preview.enabled { addInfo(menu, slidesPreviewStatusText()) }
     }
 
     func addSlidesActionMenu(_ menu: NSMenu) {
@@ -151,6 +160,10 @@ extension AppDelegate {
         addAction(menu, .black, "黑屏", #selector(menuBlack), on: !blackView.isHidden)
         addAction(menu, nil, "打开 Slides 网址…（换一份 Slides）", #selector(menuSlidesOpenURL))
         addAction(menu, nil, "重新连接 Chrome（Chrome 关了会重新打开）", #selector(menuSlidesReconnect))
+        if cfg.preview.enabled {
+            addAction(menu, .preview, "幻灯片预览（本机屏幕角落：上一页 / 投影中 / 下一页）", #selector(menuPreviewToggle), on: previewOn)
+            addAction(menu, nil, "重新下载预览（Slides 改过以后）", #selector(menuSlidesRedownload))
+        }
         let keys = [hotkeyLabels[.next], hotkeyLabels[.prev]].compactMap { $0 }
         if !keys.isEmpty { addInfo(menu, "（翻页：\(keys.joined(separator: " / "))，焦点在哪个程序都可以）") }
     }

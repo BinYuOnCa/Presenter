@@ -148,6 +148,7 @@ extension AppDelegate {
         var lines: [String] = []
         if slidesMode {
             lines.append("Google Slides 模式（没有时间表）：" + slidesStatusText())
+            if cfg.preview.enabled { lines.append(slidesPreviewStatusText()) }
         } else {
             lines.append("时间表：" + timelineSummary(" · "))
             lines.append("当前：\(currentScene.label)" + (manual == nil ? "" : "（手动）"))

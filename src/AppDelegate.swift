@@ -143,6 +143,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     var slidesURLArg: String?           // --slides 后面的网址（优先于 slides.url）
     var slides: SlidesChrome?
     var slidesFullscreenDone = false    // 启动后（和菜单“重新连接”后）自动移到投影屏并全屏：只做一次
+    // Slides 模式的内建屏预览（AppDelegate+SlidesPreview.swift）
+    var slidesPDF: PDFDocument?          // 整份 Slides 的 PDF（从 Google 下载，存在 slides-cache/）
+    var slidesPDFDeck = ""               // slidesPDF 是哪份 Slides（文件 ID）
+    var slidesPDFInfo = ""               // 菜单里显示的预览 PDF 状态
+    var slidesPDFLoading = false
+    var slidesPDFRetried: Set<String> = []   // 页数对不上时自动重新下载过的 Slides（每份只自动一次）
+    var slidesPage: (index: Int, total: Int)?   // 放映现在第几页（从 1 算）、共几页
+    var slidesPageAsking = false
 
     // 磁盘剩余空间（提醒框放低一点，不和延长提醒重叠）
     let diskWarnHUD = HUD(background: NSColor(calibratedRed: 0.78, green: 0.33, blue: 0.0, alpha: 0.96), fontSize: 17, topOffset: 170)
