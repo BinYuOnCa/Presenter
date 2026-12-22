@@ -40,6 +40,22 @@ cd ~/GitRepos/Presenter
   **不含**任何 `*-local.*` 文件、服务账号密钥、rclone、日志和字幕记录。
 - 只有改了 `src/` 里的源代码才需要重新编译；改 `config-local.json`、`stage-local.html`、术语表、Logo 不用。
 
+### 签名证书（开发机一次；2.6 (2) 起）
+
+`build.sh` 用钥匙串里叫 **Presenter Signing** 的自签名证书给 `Presenter.app` 签名（`SIGN_ID=别的名字 ./build.sh` 可以换）。系统按证书认 Presenter，所以 Air 升级后“下载”文件夹、麦克风、语音识别、控制 Keynote、辅助功能这些权限**都保留**，不用每次重新点“允许”。没有这个证书时退回临时签名，编译时会提示，每次升级权限都要重新给（辅助功能还要在系统设置里先删掉 Presenter 再加回来）。
+
+建证书（只在开发机做，证书不发出去；发布出去的只有签好名的 App）：
+括号里是系统语言为英文时的名字。
+1. 打开 **钥匙串访问**（Keychain Access，用 Spotlight 搜），菜单 **钥匙串访问 › 证书助理 › 创建证书…**（Keychain Access › Certificate Assistant › Create a Certificate…）
+2. 名称（Name）：`Presenter Signing`；身份类型（Identity Type）：**自签名根证书**（Self Signed Root）；证书类型（Certificate Type）：**代码签名**（Code Signing）；勾上 **让我覆盖默认值**（Let me override defaults），点“继续”（Continue）。
+   - 有效期（天）（Validity Period (days)）：默认 365，改成 **3650**（证书过期后要换新证书，权限又得重新给一次）。
+   - 后面几页（证书信息、密钥对、密钥用途、扩展密钥用途里“代码签名”已勾上、基本约束、主题备用名称）都用默认值，一路“继续”。
+   - 最后一页钥匙串（Keychain）选 **登录**（login），点“创建”（Create），再点“完成”（Done）。
+   - 核对：终端运行 `security find-identity -p codesigning`，应该有一行 `"Presenter Signing"`。后面跟着 `CSSMERR_TP_NOT_TRUSTED` 是正常的：自签名证书不用设成“信任”，照样能签名。
+3. 运行 `./build.sh`，第一行之后应该看到“🔏 已用证书“Presenter Signing”签名”。钥匙串问“codesign 想要使用密钥”时输入登录密码，点 **始终允许**（Always Allow）。
+4. 换成固定证书后的第一次升级，Air 上还要再给一次全部权限（之前是按临时签名认的）；之后升级就不用了。
+5. 证书在开发机的钥匙串里，换开发机时要导出（钥匙串访问的“我的证书”（My Certificates）里右键 › 导出（Export），存成 .p12）再导入，否则签名变了，权限又要重新给。
+
 ## 二、装到直播用的 MacBook Air（或其他电脑）
 
 所有文件都在 `~/Presenter`。通用的文件来自 release 分支，`./presenter.sh update` 会更新它们；
@@ -567,7 +583,7 @@ Google Slides 模式：`./presenter.sh slides '网址' [参数…]`（见第十�
 | 黑屏开/关 | `⌃⌥B` |
 | 立即显示 PDF（当前时段的，或下一个） | `⌃⌥P` |
 | 内建屏幻灯片预览 显示/隐藏 | `⌃⌥V`（View） |
-| Google Slides 模式：Chrome 移到投影屏并全屏（只在 Slides 模式有） | `⌃⌥F`（Fullscreen） |
+| 放映模式：Slides 的 Chrome 移到投影屏并全屏；Keynote 开始放映（第一次从第一页，停过接着放），移到投影屏并全屏（只在 Slides / Keynote 模式有） | `⌃⌥F`（Fullscreen） |
 | **重新启动 Presenter**（4 秒内连按两下；投影回到现在这页） | `⌃⌥⇧R`（Control + Option + Shift + R） |
 | 重新读取设置（改了 `config-local.json`，不用重开；平时存盘后会自动读） | `⌃⌥G`（改） |
 | 退出 Presenter | `⌃⌥Esc` |
@@ -664,9 +680,18 @@ cd ~/Presenter
 - 翻页：`⌃⌥→` / `⌃⌥←`，焦点在 OBS、终端等其他程序也可以；`⌃⌥1` 回到第一页。视频播放中也能翻页。
 - `⌃⌥F`：Chrome 移到投影屏并全屏（投影线重新接过、窗口被移开时用；已经在投影屏全屏的不动）。
 - `⌃⌥B` 黑屏：Presenter 盖一整屏黑，再按恢复。
-- `⌃⌥E`、`⌃⌥R`、`⌃⌥P`、`⌃⌥V` 在这个模式下不起作用（按了会提示）。
+- `⌃⌥V` 幻灯片预览（2.6 (2) 起）：放映中 Air 屏幕左下角显示 **上一页 / 投影中（红框）/ 下一页**，和平时一样，见下面“幻灯片预览”。
+- `⌃⌥E`、`⌃⌥R`、`⌃⌥P` 在这个模式下不起作用（按了会提示）。
 - 菜单栏图标显示 `▶Slides`；没连上 Chrome 时前面有 ⚠️，菜单里写着原因，点 **重新连接 Chrome**（Chrome 被关掉了会重新打开，并自动移到投影屏全屏）。
 - 退出 Presenter 时 Chrome 保持打开，放映不受影响。重新启动 Presenter（`⌃⌥⇧R` 连按两下）后自动连回去，已经在投影屏全屏的 Chrome 不会动。
+
+**幻灯片预览**（2.6 (2) 起）
+- 缩略图来自整份 Slides 的 PDF：Presenter 借专用 Chrome 的 Google 登录下载（登录信息只在下载时用，不存），存在 `slides-cache/文件ID.pdf`。大的 Slides 要半分钟以上（86 页、25 MB 约 33 秒），下载期间没有预览（有上次下载的先用上次的）。
+- 30 分钟内下载过的不再下载（直播中重新启动 Presenter 不必再下）。**Slides 改过以后**：菜单栏图标 › **重新下载预览**。
+- 放映到第几页每秒问一次 Chrome（翻页后马上也问），所以视频页“按一下只是开始播放”、在 Chrome 里用鼠标翻页都不会错位；换页记进日志“Slides：放映第 N/M 页”。
+- 放映的页数和 PDF 对不上时（加减过页，或有**跳过的页**）不显示预览，菜单里写着原因；页数对不上时会自动重新下载一次。
+- 动画都显示成播完的样子，视频显示封面。没有每页标题。
+- 60 天没用过的 PDF 启动时自动删掉。`preview.enabled` 是 `false` 时不下载。
 
 **音频和视频**（第 0 步实验的结果，见 `tools/slides-spike/README.md`）
 - 音频：在 Slides 里设成“自动播放”，翻到那页就播放。
@@ -690,13 +715,64 @@ cd ~/Presenter
 
 **原理**：专用 Chrome 带远程调试端口（只接受本机连接），Presenter 通过 Chrome 远程调试协议（CDP）发方向键、移动窗口，所以不需要“辅助功能”权限，焦点也不用在 Chrome 上。视频播放过以后键盘焦点会留在视频里（方向键就到不了放映），Presenter 每次翻页前先把焦点拿回放映。
 
+## 十二、Keynote 模式（2.6 (2) 起）
+
+PPT 转成 Google Slides 会丢掉很多换页效果和动画；Keynote 直接打开 PPTX，效果保留得多。Keynote 模式和 Google Slides 模式差不多：投影上是 Keynote 在放映，Presenter 只显示字幕条、转发翻页键，没有时间表（用完按 `⌃⌥Esc`）。实验记录见 `tools/keynote-spike/README.md`。
+
+**和 Google Slides 模式一样的**：字幕条（启动时隐藏，`⌃⌥T` 显示）、黑屏 `⌃⌥B`、幻灯片预览 `⌃⌥V`、字幕来源/语言/OBS 字幕/术语表/上传、`⌃⌥E`/`⌃⌥R`/`⌃⌥P` 不起作用。字幕记录文件名默认 `文件名_日期.txt`（`keynote.transcriptName`）。
+
+**第一次（每台 Mac 一次）**
+1. 装 Keynote（App Store，免费）。打开 Keynote，菜单 **播放 › 勾上“在窗口中播放幻灯片”**，勾一次以后一直有效。
+   一定要勾：Keynote 的全屏放映会占住两块屏（Air 屏变成演讲者显示），焦点切到 OBS 它就退出放映。
+2. 运行一次 `./presenter.sh keynote '文件.pptx'`，系统问“Presenter 想要控制 Keynote”时点 **好**（不点的话翻页会失败，提示里有怎么补开）。
+3. 第一次按 `⌃⌥F` 时系统会问“辅助功能”权限：系统设置 › 隐私与安全性 › **辅助功能** › 打开 **Presenter**。有了它 Presenter 才能自动全屏；不开也能用，只是每次开始放映后要自己点一下放映窗口左上角的绿色按钮。
+4. 开发机要有签名证书（见第一节“签名证书”），否则每次升级后这些权限都要重新给。
+
+**每次使用**
+```bash
+cd ~/Presenter
+./presenter.sh keynote '主日.pptx'        # 不是 / 开头的从“下载”文件夹找；在当前文件夹的也可以
+./presenter.sh keynote                   # 用 config-local.json 里的 keynote.file；没写就控制 Keynote 最前面的文件
+./presenter.sh keynote '主日.pptx' --test # 没接投影时试：字幕条在本屏下方，放映窗口不移动
+```
+- 文件名最好写上扩展名：`主日.key` 和 `主日.pptx` 是两个文件（Finder 默认不显示 `.key`，在 Finder 里选中文件按 ⌘I 看“名称与扩展名”）。没写扩展名时，只有一个同名文件就用它；两个都有会提示要写清楚。Presenter 按完整路径认文件，Keynote 里两个都叫“主日”也不会认错。
+- Presenter 让 Keynote 打开这个文件（PPTX 要先转换，几秒到几十秒），并当作控制对象：
+  - Keynote 里**没改过的其他文件都关掉**（不保存）；**改过没存的留着**，不会丢别人的修改（菜单里会看到）。
+  - 这个文件已经开着、而且改过没存（例如开场前刚在 Keynote 里改了错字）→ 直接用它；没改过的关掉重开，拿到磁盘上最新的。
+  - Keynote 正在放映时（例如直播中 `⌃⌥⇧R` 重新启动 Presenter）什么都不关、不打开，接着控制正在放映的那个文件。正在放的不是要放的文件时，内建屏会提醒；要换文件用菜单 › **打开 Keynote 文件…**（会先停止放映）。放映中让 Keynote 打开文件，它会一直不回应，所以不会这样做。
+- 没指定文件时：控制 Keynote 最前面的文件；Keynote 没开或没打开文件就等着，打开后自动接管。
+- **`⌃⌥F` 开始放映**：Presenter 这次运行里第一次放这个文件从第一页开始（跳过的页不算）；放过、停了以后再按，接着停下的那页放（直播中误停了不用从头翻）。放映窗口自动移到投影屏并全屏（已经在投影屏全屏的不动）。开始后焦点在 Keynote，要操作 OBS 先点一下 OBS。不会自动开始放映。
+- 翻页：`⌃⌥→` / `⌃⌥←`，焦点在 OBS 也可以；`⌃⌥1` 回到第一页（跳过的页不算）。换页效果没播完时再按“下一页”会被 Keynote 吞掉，等效果播完再按。
+- 停止放映：菜单 › **停止放映**（没有快捷键，免得误按）。
+- 换文件：菜单栏图标 › **打开 Keynote 文件…**（放映中会先问，会停止放映）。
+- 菜单栏图标显示 `▶Keynote 5/16`（放映中第几页）；没连上 Keynote，或放映了 5 秒还没全屏在投影屏上时前面有 ⚠️，内建屏也会提醒一次。
+- 视频、音频照 Keynote 里的设置播放（实验时正常）。
+- 退出 Presenter 时 Keynote 保持打开，放映不受影响。
+
+**幻灯片预览**
+- 缩略图来自 Keynote 导出的 PDF（不含跳过的页，所以有跳过的页也对得上），存在 `slides-cache/keynote-文件名.pdf`。15 页不到 2 秒。
+- 导出时 Keynote 不理别的命令，放映中导出会让翻页停顿几秒，所以只在**没放映时**自动导出：打开文件后一次、页数对不上时再一次；放映中对不上就等停止放映后导出。
+- **在 Keynote 里改过以后**（页数没变时）：菜单 › **重新生成预览**（放映中会先问）。
+
+**设置**（`config.json` 的 `keynote`；本机的文件名写在 `config-local.json`）
+
+| 设置 | 默认 | 说明 |
+|---|---|---|
+| `file` | 空 | 启动时打开哪个文件（启动时写了文件的用启动时的；不是 `/` 开头的从“下载”文件夹找）；空 = 控制 Keynote 最前面的文件 |
+| `captionHeightPercent` | `0` | 字幕条占投影屏高度的百分比；`0` = 用 `caption.heightPercent` |
+| `transcriptName` | `{keynote}_{date}` | 字幕记录文件名：`{keynote}` = 文件名，`{date}` = 日期，`{hour}` = 几点 |
+
+直播中改 `file` 不会马上换文件（换文件会关掉别的文件、停止放映），下次启动用；现在要换用菜单。
+
+**原理**：Presenter 用 AppleScript 控制 Keynote（打开、开始/停止放映、翻页、每秒读一次第几页和跳过的页、导出 PDF），全部在后台队列里做，Keynote 卡住或弹着对话框时字幕不受影响。放映窗口用 AppleScript 移到投影屏（只能到 1867×1050），再用“辅助功能”把它设成全屏（等于点绿色按钮）。判断投影屏上有没有全屏的放映看的是屏幕上的窗口列表，不需要额外权限。
+
 ## 文件说明
 
 | 文件 | 作用 |
 |---|---|
-| `src/` | 程序源代码（Swift，`build.sh` 把 `src/*.swift` 一起编译）：`main.swift` 启动；`AppDelegate.swift` 主程序的状态（存储属性），`AppDelegate+*.swift` 主程序按功能分开的部分（`+Launch` 启动和退出、`+Config` 读设置、`+Reload` 直播中重新读取设置、`+Timeline` 时间表、`+Window` 投影窗口、`+PDF`、`+GDrive`、`+Caption` 实时翻译、`+OBS` OBS 字幕、`+Glossary` 术语表、`+Transcript` 字幕记录、`+SlideMarks` 识别标记和停在第几页、`+Background` 后台识别、`+Review` 复查、`+HotKeys` 快捷键和使用统计、`+Preview` 内建屏预览、`+Restart` 重新启动、`+Upload` 上传、`+Menu` 菜单、`+Status` 定时检查和状态文字、`+Disk` 磁盘空间、`+HUD` 提示框、`+Slides` Google Slides 模式）；`Slides.swift` 控制专用 Chrome（Slides 模式）；`Config.swift` 设置与时间表；`HotKeys.swift` 快捷键；`Panels.swift` 投影窗口和提示框；`SlidePreview.swift` 内建屏预览；`WebAssets.swift` 内置网页；`LiveCaption.swift` 本机识别 + 翻译；`CaptionData.swift` 字幕数据；`CaptionServer.swift` OBS 字幕网页服务；`Glossary.swift` 术语表；`Review.swift` 字幕记录复查；`GDrive.swift`、`Upload.swift`、`PDFScan.swift`、`SlideText.swift`、`Log.swift`、`Util.swift` |
+| `src/` | 程序源代码（Swift，`build.sh` 把 `src/*.swift` 一起编译）：`main.swift` 启动；`AppDelegate.swift` 主程序的状态（存储属性），`AppDelegate+*.swift` 主程序按功能分开的部分（`+Launch` 启动和退出、`+Config` 读设置、`+Reload` 直播中重新读取设置、`+Timeline` 时间表、`+Window` 投影窗口、`+PDF`、`+GDrive`、`+Caption` 实时翻译、`+OBS` OBS 字幕、`+Glossary` 术语表、`+Transcript` 字幕记录、`+SlideMarks` 识别标记和停在第几页、`+Background` 后台识别、`+Review` 复查、`+HotKeys` 快捷键和使用统计、`+Preview` 内建屏预览、`+Restart` 重新启动、`+Upload` 上传、`+Menu` 菜单、`+Status` 定时检查和状态文字、`+Disk` 磁盘空间、`+HUD` 提示框、`+Deck` 放映模式共用（字幕条、快捷键分派）、`+Slides` Google Slides 模式、`+Keynote` Keynote 模式、`+DeckPreview` 放映模式的内建屏预览）；`Slides.swift` 控制专用 Chrome（Slides 模式）；`Keynote.swift` 用 AppleScript 控制 Keynote、自动全屏（Keynote 模式）；`Config.swift` 设置与时间表；`HotKeys.swift` 快捷键；`Panels.swift` 投影窗口和提示框；`SlidePreview.swift` 内建屏预览；`WebAssets.swift` 内置网页；`LiveCaption.swift` 本机识别 + 翻译；`CaptionData.swift` 字幕数据；`CaptionServer.swift` OBS 字幕网页服务；`Glossary.swift` 术语表；`Review.swift` 字幕记录复查；`GDrive.swift`、`Upload.swift`、`PDFScan.swift`、`SlideText.swift`、`Log.swift`、`Util.swift` |
 | `build.sh` | 编译成 `Presenter.app`，打包 `Presenter-ready.zip`；`--release` 发布到 release 分支 |
-| `presenter.sh` | 彩排、启动、Google Slides 模式、退出、自动启动（crontab）、更新、复查字幕记录、看日志 |
+| `presenter.sh` | 彩排、启动、Google Slides 模式、Keynote 模式、退出、自动启动（crontab）、更新、复查字幕记录、看日志 |
 | `config.json` | 时间表、PDF 文件夹和文件名规则、延长、实时翻译、术语表设置、快捷键 |
 | `config-local.json` | 本机设置：Drive 文件夹 ID、服务账号密钥、Kaleo 网页、音频输入设备等，覆盖 `config.json` 的同名项（不放进仓库，格式见 `config-local.example.json`） |
 | `gdrive-sa.json` | Google 服务账号密钥（凭证；不放进仓库，也不打包） |

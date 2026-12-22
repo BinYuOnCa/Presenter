@@ -160,6 +160,13 @@
     "transcriptName": "{slides}_{date}"
   },
 
+  "_keynote说明": "Keynote 模式（./presenter.sh keynote [文件]）：投影上是 Keynote 的“在窗口中播放”（Keynote › 播放 › 勾上“在窗口中播放幻灯片”，勾一次一直有效），Presenter 没有时间表，只显示字幕条（启动时隐藏，⌃⌥T 显示）、用 AppleScript 翻页、黑屏、内建屏预览。⌃⌥F：开始放映（第一次从第一页，停过接着停下的那页），移到投影屏并全屏（自动全屏要“辅助功能”权限，没有时提示点绿色按钮）。file：启动时打开哪个文件（.pptx / .key；启动时写了文件的用启动时的；不是 / 开头的从“下载”文件夹找；本机的写在 config-local.json；空 = 控制 Keynote 最前面的文件）。打开时 Keynote 里没改过的其他文件会被关掉，改过没存的留着。captionHeightPercent：字幕条占投影屏高度的百分比，0 = 用 caption.heightPercent。transcriptName：字幕记录文件名，{keynote} = 文件名，{date} = 日期，{hour} = 几点。",
+  "keynote": {
+    "file": "",
+    "captionHeightPercent": 0,
+    "transcriptName": "{keynote}_{date}"
+  },
+
   "_screen说明": "一般留空（自动选外接屏）。接了多块外接屏时，填投影屏名字里的几个字。",
   "screenName": "",
 
