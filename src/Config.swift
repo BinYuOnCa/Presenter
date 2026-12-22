@@ -209,6 +209,14 @@ struct PresenterConfig {
     var upload = UploadConfig()
     var disk = DiskConfig()
     var slides = SlidesConfig()
+    var keynote = KeynoteConfig()
+}
+
+/// Keynote 模式（--keynote）：投影上是 Keynote 的“在窗口中播放”，Presenter 只显示字幕条，用 AppleScript 翻页
+struct KeynoteConfig: Equatable {
+    var file = ""                       // 启动时打开哪个文件（.pptx / .key；启动参数 --keynote 文件 优先）；空 = 控制 Keynote 最前面的文件。本机的写在 config-local.json
+    var captionHeightPercent: Double = 0    // 字幕条占投影屏高度的百分比；0 = 用 caption.heightPercent
+    var transcriptName = "{keynote}_{date}" // 字幕记录文件名：{keynote} = 文件名，{date} = 日期，{hour} = 几点
 }
 
 /// Google Slides 模式（--slides）：投影上是专用 Chrome 放映 Google Slides，Presenter 只显示字幕条，翻页快捷键转给 Chrome
@@ -237,7 +245,7 @@ enum Scene: Equatable {
     case clock
     case countdown(Date)   // 倒计时结束时刻
     case pdf(String)       // PDF 名称（config 里 pdfs 的键）
-    case slides            // Google Slides 模式：Chrome 放映，Presenter 只显示字幕条
+    case slides            // 放映模式（Google Slides / Keynote）：别的程序放映，Presenter 只显示字幕条
     case quit
 
     var isVisible: Bool {
@@ -254,7 +262,7 @@ enum Scene: Equatable {
         case .clock: return "时钟"
         case .countdown: return "倒计时"
         case .pdf(let k): return pdfName(k)
-        case .slides: return "Google Slides"
+        case .slides: return "放映（Slides / Keynote）"
         case .quit: return "退出"
         }
     }

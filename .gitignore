@@ -1,7 +1,7 @@
 # 每台电脑自己的文件，不放进仓库
 rclone
 bin/
-presenter.log
+presenter*.log
 cron.log
 hotkey-usage.csv
 upload-state.json

@@ -70,7 +70,7 @@ Air 上没有 Xcode，所以在另一台有 Xcode 的 M1 Mac 上编译，发布�
 ```
 
 - 只更新通用的文件；本机文件、字幕记录、crontab 都不动。通用的文件在本机改过的话，先备份成 `.bak`。
-- **升级后一定先手动彩排一次**（`./presenter.sh test tomorrow`）：每次重新编译后系统会再问一次“下载”文件夹等权限。不先点“允许”，周日自动启动时会卡在这个询问上。
+- **升级后一定先手动彩排一次**（`./presenter.sh test tomorrow`）：开发机没有签名证书时（见 README 第一节“签名证书”），每次重新编译后系统会再问一次“下载”文件夹等权限。不先点“允许”，周日自动启动时会卡在这个询问上。有证书以后升级不再问，但还是要彩排。
 
 **从 v2.4 及以前（zip 安装）改成 git 升级**，在 Air 上运行一次：
 
@@ -299,7 +299,7 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | 本机识别 | 后台识别并记录 开/关（启动时默认不开；有识别标记时翻到标记页自动开关；不管字幕来源、是否显示；字幕来源是 Kaleo 时 Kaleo 文字另存 `*_Kaleo.txt`） | `⌃⌥M` |
 | 字幕 | OBS 字幕 关闭/恢复（只管直播画面，投影照旧） | `⌃⌥C` |
 | 画面 | Air 屏幕角落的幻灯片预览 显示/隐藏 | `⌃⌥V` |
-| 画面 | Google Slides 模式：Chrome 移到投影屏并全屏（第十三节） | `⌃⌥F` |
+| 画面 | Google Slides 模式：Chrome 移到投影屏并全屏（第十三节）；Keynote 模式：开始放映，移到投影屏并全屏（第十四节） | `⌃⌥F` |
 | 程序 | 重新启动 Presenter（4 秒内连按两下；回到原来那页） | `⌃⌥⇧R` |
 | 程序 | 重新读取设置（改了 `config-local.json` 不用重开；平时存盘后自动读） | `⌃⌥G` |
 | 程序 | 退出 Presenter | `⌃⌥Esc` |
@@ -405,7 +405,7 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | --- | --- | --- |
 | `build.sh` 编译失败 | Xcode 版本太旧，或代码问题 | 确认 Xcode 26 以上；把完整错误信息发给开发者 |
 | 编译提示“不包含本机识别功能” | Xcode 低于 26 | 更新 Xcode；其他功能照常 |
-| 升级后又问权限 | 新编译的 App 要重新授权 | 正常；彩排一次并点“允许” |
+| 升级后又问权限 | 新编译的 App 要重新授权（开发机没有签名证书，或第一次换成证书签名） | 彩排一次并点“允许”；辅助功能要在系统设置里删掉 Presenter 再加回来 |
 
 ## 十、彩排与命令行参数
 
@@ -434,6 +434,7 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | `--review` / `--review 20261115` | 不投影，只复查最近一天 / 某一天的字幕记录 |
 | `--upload` | 不投影，只把字幕记录和日志上传到 Google Drive（`presenter.sh upload`） |
 | `--slides '网址'` | Google Slides 模式（`./presenter.sh slides '网址'`，见第十三节）；加 `--test` 没接投影时字幕条在本屏下方 |
+| `--keynote '文件'` | Keynote 模式（`./presenter.sh keynote '文件.pptx'`，见第十四节）；不写文件用 `keynote.file`；加 `--test` 没接投影时字幕条在本屏下方 |
 
 **常用组合**
 
@@ -500,6 +501,8 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 | `slides.fullscreenOnLaunch` / `captionHeightPercent` | `true` / 0 | 连上后自动移到投影屏全屏；字幕条高度（0 = 同 `caption.heightPercent`） |
 | `slides.transcriptName` | `{slides}_{date}` | Slides 模式的字幕记录文件名，`{slides}` = Slides 标题 |
 | `slides.chrome` / `profile` / `port` | Chrome / `~/Library/Application Support/Presenter/chrome-profile` / 9222 | Chrome 位置、专用配置文件夹、远程调试端口（改了要重新启动） |
+| `keynote.file` | 空 | Keynote 模式启动时打开的文件（写在 `config-local.json`；不是 / 开头的从“下载”找）；空 = 控制 Keynote 最前面的文件 |
+| `keynote.captionHeightPercent` / `transcriptName` | 0 / `{keynote}_{date}` | Keynote 模式的字幕条高度（0 = 同 `caption.heightPercent`）、字幕记录文件名（`{keynote}` = 文件名） |
 | `hotkeys` | 见第七节 | 快捷键 |
 
 ## 十二、文件说明
@@ -561,3 +564,31 @@ Presenter 运行时在本机提供字幕网页 `http://127.0.0.1:8765/caption`�
 - `⌃⌥V` 幻灯片预览：Air 屏幕左下角显示上一页 / 投影中 / 下一页（和平时一样）。第一次用某份 Slides 时要先下载（大的半分钟以上），之后才出现。
   - **Slides 改过以后**：菜单 › **重新下载预览**；不然预览可能是旧的。
   - 预览不出现：看菜单里“预览：”那一行。有“跳过”的页时页数对不上，不会显示。
+
+## 十四、Keynote 模式（PPT 有很多换页效果时）
+
+投影上用 Keynote 放 PPTX（换页效果、动画比转成 Google Slides 保留得多）。实时翻译字幕、翻页快捷键照常用。详细说明见 README 第十二节。
+
+**第一次（每台 Mac 一次）**
+1. 装 Keynote；打开 Keynote，菜单 **播放 › 勾上“在窗口中播放幻灯片”**（勾一次一直有效。不勾的话放映会占住两块屏，切到 OBS 就退出放映）。
+2. 运行一次 `./presenter.sh keynote '文件.pptx'`：系统问“Presenter 想要控制 Keynote”点 **好**。
+3. 按 `⌃⌥F` 时系统问“辅助功能”：系统设置 › 隐私与安全性 › 辅助功能 › 打开 **Presenter**（不开也能用，每次要自己点放映窗口的绿色按钮全屏）。
+
+**每次使用**
+1. 接好投影（扩展模式），打开 OBS。PPTX 放在“下载”文件夹。
+2. 终端：`cd ~/Presenter && ./presenter.sh keynote '文件.pptx'`（`config-local.json` 里写了 `keynote.file` 的可以不写文件名）。Keynote 打开这个文件，没改过的其他文件会被关掉。
+3. 要开始时按 `⌃⌥F`：从第一页开始放映（中途停了再按，接着停下的那页），自动移到投影屏并全屏。然后点一下 OBS（焦点在 Keynote 上）。
+4. 字幕启动时是隐藏的：要显示时按 `⌃⌥T`。
+5. 翻页 `⌃⌥→` / `⌃⌥←`，焦点在 OBS 也可以。有换页效果的页，等效果播完再按下一页（播放中按的会被吞掉）。
+6. 结束：菜单 › **停止放映**，再按 `⌃⌥Esc` 退出 Presenter（Keynote 不会关）。
+
+**出问题时**
+- 菜单栏图标前面有 ⚠️：看菜单第二行写的原因。
+  - “投影屏上没有全屏”：按 `⌃⌥F`，或点放映窗口左上角的绿色按钮。
+  - “没有控制 Keynote 的权限”：系统设置 › 隐私与安全性 › 自动化 › Presenter › 勾上 Keynote。
+  - “找不到文件”：检查 `keynote.file`，或用菜单 › **打开 Keynote 文件…**。
+- 按翻页键提示“Keynote 没在放映”：按 `⌃⌥F` 开始。
+- 要换文件：菜单 › **打开 Keynote 文件…**（放映中会先问）。
+- `⌃⌥⇧R` 连按两下重新启动 Presenter 不打断放映。
+- 启动时 Keynote 正在放映别的文件：Presenter 不打断它，先控制正在放的，内建屏会提醒；要换文件用菜单 › **打开 Keynote 文件…**（会先停止放映）。
+- `⌃⌥V` 预览：第一次打开文件时要导出 PDF（几秒），之后才出现。**在 Keynote 里改过以后**：停止放映，菜单 › **重新生成预览**。

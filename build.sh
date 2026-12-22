@@ -6,7 +6,8 @@
 #   ./build.sh --release       编译后发布到 GitHub 的 release 分支（只保留最近 10 个版本），
 #                              直播电脑上运行 ./presenter.sh update 就能更新
 #   ./build.sh --release --no-push   只在本地生成 release 提交，不推送
-#   环境变量：KEEP_RELEASES=10（保留几个版本）、FORCE=1（有未提交的修改也发布）
+#   环境变量：KEEP_RELEASES=10（保留几个版本）、FORCE=1（有未提交的修改也发布）、
+#             SIGN_ID="Presenter Signing"（签名用的证书名字，见下面“签名”）
 #   版本号：VERSION 手动改；BUILD 自动算（见下面），源代码提交号和上一个发布版本不同时自动 +1
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -130,11 +131,28 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSDownloadsFolderUsageDescription</key><string>Presenter 需要读取“下载”文件夹里当天的 PDF。</string>
   <key>NSMicrophoneUsageDescription</key><string>Presenter 需要听音频输入，把讲话实时转成字幕。</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Presenter 在本机把讲话转成文字，显示成字幕。</string>
+  <key>NSAppleEventsUsageDescription</key><string>Keynote 模式：Presenter 要控制 Keynote 打开文件、翻页、读页号、导出预览。</string>
 </dict>
 </plist>
 PLIST
 
-codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+# ---------- 签名 ----------
+# 用开发机钥匙串里固定的自签名证书签名：系统按证书认 Presenter，升级后“下载”文件夹、麦克风、语音识别、
+# 自动化（控制 Keynote）、辅助功能（Keynote 自动全屏）这些权限都保留，不用每次重新点“允许”。
+# 证书只在开发机上（发布出去的只有签好名的 App）。建法见 README“签名证书”。没有证书时退回临时签名（每次编译权限都要重新给）
+SIGN_ID="${SIGN_ID:-Presenter Signing}"
+# 不加 -v：自签名证书不受信任也列出来（签名照样可用）
+if security find-identity -p codesigning 2>/dev/null | grep -qF "\"$SIGN_ID\""; then
+  if codesign --force --sign "$SIGN_ID" "$APP"; then
+    echo "🔏 已用证书“${SIGN_ID}”签名（升级后权限保留）"
+  else
+    echo "❌ 用证书“${SIGN_ID}”签名失败（钥匙串问是否允许 codesign 使用密钥时，点“始终允许”）"
+    exit 1
+  fi
+else
+  codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+  echo "⚠️  没找到签名证书“${SIGN_ID}”：用临时签名，Air 升级后权限要重新给（辅助功能要在系统设置里删掉再加）。建证书见 README“签名证书”"
+fi
 echo "✅ 已生成 $HERE/$APP"
 
 # ---------- 准备发布文件（打包和 release 分支用同一份） ----------

@@ -65,12 +65,12 @@ extension AppDelegate {
             reason: "Presenter 定时投影")
 
         setupWindow()
-        if !slidesMode { loadStage() }     // Slides 模式没有欢迎页、时钟
+        if !deckMode { loadStage() }     // 放映模式没有欢迎页、时钟
         setupStatusItem()
 
         hotKeyHandler = { [weak self] id in self?.handleHotKey(id) }
         setupHotkeys()
-        if slidesMode { startSlides() }
+        if deckMode { startDeck() }
 
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged(_:)),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -85,7 +85,7 @@ extension AppDelegate {
         }
         lateLaunch = !testMode && sceneForEvent(baseIndex(appNow())) == .quit
         setupGDrive()
-        if gdriveReady && !lateLaunch && !slidesMode {   // Slides 模式不用 PDF
+        if gdriveReady && !lateLaunch && !deckMode {   // 放映模式不用 PDF
             let lead = cfg.gdrive.recheckBeforeMinutes * 60 + 60
             for (j, e) in timeline.enumerated() where isPDFShow(e.show) && e.at.timeIntervalSince(appNow()) <= lead {
                 gdriveRechecked.insert(j)
@@ -198,8 +198,12 @@ extension AppDelegate {
                 if i + 1 < args.count, !args[i + 1].hasPrefix("--") { reviewArg = value() }
             case "--slides":
                 // Google Slides 模式；后面可以跟网址（不写就用 slides.url）
-                slidesMode = true
+                deckApp = .googleSlides
                 if i + 1 < args.count, !args[i + 1].hasPrefix("--") { slidesURLArg = value() }
+            case "--keynote":
+                // Keynote 模式；后面可以跟文件（不写就用 keynote.file；都没有就控制 Keynote 最前面的文件）
+                deckApp = .keynote
+                if i + 1 < args.count, !args[i + 1].hasPrefix("--") { keynoteFileArg = value() }
             case "--nobackground":
                 noBackgroundArg = true
             case "--hold":

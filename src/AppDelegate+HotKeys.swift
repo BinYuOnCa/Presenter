@@ -13,7 +13,7 @@ extension AppDelegate {
         hotKeys.install()
         var nextID: UInt32 = 1
         for action in HotAction.allCases {
-            if action == .slidesFullscreen && !slidesMode { continue }   // 只在 Slides 模式注册，平时不占这个组合
+            if action == .slidesFullscreen && !deckMode { continue }   // 只在放映模式注册，平时不占这个组合
             let combos = cfg.hotkeys[action.rawValue] ?? []
             if combos.isEmpty { continue }
             var shown: [String] = []
@@ -113,7 +113,7 @@ extension AppDelegate {
     }
 
     func run(_ action: HotAction) {
-        if slidesMode && runInSlidesMode(action) { return }   // 翻页转给 Chrome 等
+        if deckMode && runInDeckMode(action) { return }   // 翻页转给 Chrome / Keynote 等
         let pdfOn = pdfShownKey != nil && !pdfView.isHidden
         switch action {
         case .next:
@@ -127,7 +127,7 @@ extension AppDelegate {
         case .black:
             blackView.isHidden = !blackView.isHidden
             writeLog(blackView.isHidden ? "取消黑屏" : "黑屏")
-            if slidesMode { layoutContent() }   // Slides 模式：窗口在字幕条和整屏之间切换
+            if deckMode { layoutContent() }   // 放映模式：窗口在字幕条和整屏之间切换
         case .extend:
             extendCurrent()
             return
@@ -157,7 +157,7 @@ extension AppDelegate {
             reloadConfig("快捷键")
             return
         case .slidesFullscreen:
-            // Slides 模式在 runInSlidesMode 里处理；平时不注册这个快捷键
+            // 放映模式在 runInDeckMode 里处理；平时不注册这个快捷键
             infoHUD.show("“\(action.title)”只在 Google Slides 模式（./presenter.sh slides）下有用", on: builtInScreen(), seconds: 4)
             return
         case .restart:

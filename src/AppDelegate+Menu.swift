@@ -32,7 +32,7 @@ extension AppDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        if slidesMode { addSlidesInfoMenu(menu) } else { addTimelineInfoMenu(menu) }
+        if deckMode { addDeckInfoMenu(menu) } else { addTimelineInfoMenu(menu) }
         if let sc = targetScreen() {
             addInfo(menu, "投影屏：✅ \(screenLabel(sc))")
         } else {
@@ -45,7 +45,7 @@ extension AppDelegate {
         }
         menu.addItem(NSMenuItem.separator())
 
-        if slidesMode { addSlidesActionMenu(menu) } else { addTimelineActionMenu(menu) }
+        if deckMode { addDeckActionMenu(menu) } else { addTimelineActionMenu(menu) }
         menu.addItem(NSMenuItem.separator())
 
         // 实时翻译
@@ -59,10 +59,10 @@ extension AppDelegate {
         addAction(cm, .captionSource, "切换字幕来源", #selector(menuSourceToggle))
         cm.addItem(NSMenuItem.separator())
         addAction(cm, .caption, "显示/隐藏（切换）", #selector(menuCaptionToggle))
-        addAction(cm, nil, slidesMode ? "自动（Slides 模式：启动时隐藏）" : "自动（按日期和时间表）", #selector(menuCaptionAuto), on: captionOverride == nil)
+        addAction(cm, nil, deckMode ? "自动（\(deckModeName)：启动时隐藏）" : "自动（按日期和时间表）", #selector(menuCaptionAuto), on: captionOverride == nil)
         addAction(cm, nil, "显示", #selector(menuCaptionOn), on: captionOverride == true)
         addAction(cm, nil, "隐藏", #selector(menuCaptionOff), on: captionOverride == false)
-        if !slidesMode { addInfo(cm, "（手动显示/隐藏到下一个自动开关时间为止）") }
+        if !deckMode { addInfo(cm, "（手动显示/隐藏到下一个自动开关时间为止）") }
         cm.addItem(NSMenuItem.separator())
         // 本机识别
         addInfo(cm, "本机识别：\(appleStatus)")
@@ -80,7 +80,7 @@ extension AppDelegate {
                 if let i = slideInfo[k], i.hasMarks { addInfo(cm, "　按幻灯片标记自动开关：\(pdfName(k)) \(i.rangesText)") }
             }
             if let t = slideStopAt { addInfo(cm, "　\(Int(max(0, t.timeIntervalSinceNow))) 秒后停止后台识别") }
-        } else if !slidesMode {
+        } else if !deckMode {
             addInfo(cm, "　今天的 PDF 里没有识别标记（不自动开关）")
         }
         addAction(cm, nil, "翻译质量：高保真（Apple Intelligence 可用时）", #selector(menuQualityHigh), on: highFidelity)
@@ -170,7 +170,7 @@ extension AppDelegate {
         menu.addItem(quit)
     }
 
-    /// 时间表、当前画面、PDF（Slides 模式换成 addSlidesInfoMenu）
+    /// 时间表、当前画面、PDF（放映模式换成 addDeckInfoMenu）
     func addTimelineInfoMenu(_ menu: NSMenu) {
         addInfo(menu, "时间表" + (testMode ? "（测试）" : "") + "：")
         for (i, e) in timeline.enumerated() {
@@ -218,7 +218,7 @@ extension AppDelegate {
         addJumpMenu(menu)
     }
 
-    /// 延长、手动切换画面、黑屏、预览（Slides 模式换成 addSlidesActionMenu）
+    /// 延长、手动切换画面、黑屏、预览（放映模式换成 addDeckActionMenu）
     func addTimelineActionMenu(_ menu: NSMenu) {
         addAction(menu, .extend, "延长当前画面 +\(durationText(extendStep))", #selector(menuExtend))
         // 手动切换（到时间表的下一个时间点自动恢复）

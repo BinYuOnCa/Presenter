@@ -88,7 +88,7 @@ extension AppDelegate {
         s += " · 整句翻译" + (sentenceMode ? "开" : "关")
         s += " · 翻译" + (highFidelity ? "高保真" : "快速")
         if testMode { s += " · 测试模式" }
-        if slidesMode { s += " · Google Slides：" + (slides?.deckTitle ?? "（标题还没读到）") }
+        if deckMode { s += " · \(deckApp?.name ?? "")：" + (deckTitle ?? "（标题还没读到）") }
         s += " =====\n" + transcriptParams() + "\n\(glossaryInfo)\n"
         if let g = glossary, !g.todayTerms.isEmpty { s += "今日术语：" + g.todayTerms.joined(separator: "、") + "\n" }
         return s + "\n"

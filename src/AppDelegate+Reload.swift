@@ -296,6 +296,22 @@ extension AppDelegate {
             }
         }
 
+        // Keynote 模式
+        if new.keynote != old.keynote {
+            let k = new.keynote, ok = old.keynote
+            if !keynoteMode {
+                done.append("keynote（Keynote 模式用）")
+            } else {
+                if k.captionHeightPercent != ok.captionHeightPercent {
+                    layoutContent()
+                    done.append("Keynote 字幕条高度")
+                }
+                if k.transcriptName != ok.transcriptName { done.append("Keynote 字幕记录文件名") }
+                // 换文件会关掉别的文件、可能停掉放映：不自动做
+                if k.file != ok.file { done.append("keynote.file（下次启动用；现在要换文件用菜单“打开 Keynote 文件…”）") }
+            }
+        }
+
         // 其他
         if new.preview != old.preview {
             previewKey = ""

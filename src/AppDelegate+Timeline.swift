@@ -5,9 +5,9 @@ extension AppDelegate {
     // MARK: 时间表
 
     func buildTimeline(_ now: Date) {
-        if slidesMode {
+        if deckMode {
             timeline = []
-            writeLog("时间表：Google Slides 模式不用时间表（不会到点切换画面或退出）")
+            writeLog("时间表：\(deckModeName)不用时间表（不会到点切换画面或退出）")
             return
         }
         if testMode {
@@ -76,7 +76,7 @@ extension AppDelegate {
     }
 
     func sceneForEvent(_ i: Int) -> Scene {
-        if slidesMode { return .slides }
+        if deckMode { return .slides }
         guard i >= 0, i < timeline.count else { return .waiting }
         let e = timeline[i]
         switch e.show {
@@ -230,7 +230,7 @@ extension AppDelegate {
             captionTick(now)
         }
         if tickCount % 10 == 0 { checkEndWarning(now) }
-        if slidesMode && tickCount % 20 == 0 { slidesAskPage() }   // 约每秒：放映到第几页（预览用）
+        if deckMode && tickCount % 20 == 0 { deckAskPage() }   // 约每秒：放映到第几页（预览用）；Keynote 还看在不在放映、有没有全屏
         previewTick()
         updateStatusTitle(now)
     }
@@ -257,7 +257,7 @@ extension AppDelegate {
             showStage("countdown", target: t)
         case .slides:
             closePDF()
-            layoutContent()             // 投影窗口只占字幕条（见 placeSlidesPanel）
+            layoutContent()             // 投影窗口只占字幕条（见 placeDeckPanel）
         case .pdf(let key):
             if pdfShownKey != key { closePDF() }
             // 刚启动就在 PDF 时段（例如直播中重新启动）：不等下载，先显示 PDF 文件夹里已有的（回到原来那页）；

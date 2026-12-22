@@ -28,10 +28,19 @@ extension AppDelegate {
                 i += 3                      // 上次重开带来的延长：下面按现在的重新算
                 continue
             }
+            if a == "--keynote" {
+                // Keynote 模式：下面换成现在控制的文件（菜单里换过文件的话用新的）
+                i += (i + 1 < raw.count && !raw[i + 1].hasPrefix("--")) ? 2 : 1
+                continue
+            }
             if !a.hasPrefix("-psn_") { args.append(a) }
             i += 1
         }
         if atArg != nil { args += ["--at", hms(appNow())] }
+        if keynoteMode {
+            args.append("--keynote")
+            if let f = keynote?.filePath ?? keynoteFileArg { args.append(f) }
+        }
         // 延长过的（例如 12:15 的退出已推迟）：带过去，免得重开后按时间表直接退出。测试模式的时间表每次从头算，不带
         if !testMode, let u = holdUntil, u > appNow(), holdIndex >= 0 {
             args += ["--hold", String(holdIndex), String(Int(u.timeIntervalSince1970))]

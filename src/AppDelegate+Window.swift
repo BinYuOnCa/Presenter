@@ -35,8 +35,8 @@ extension AppDelegate {
         let js = captionSourceJS.replacingOccurrences(of: "__SELECTOR__", with: jsString(cfg.caption.textSelector))
         sc.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         sc.userContentController.add(self, name: "presenter")
-        // Slides 模式字幕隐藏时投影窗口收起来了：不让 WebKit 把翻译网页当成看不见的网页放慢（OBS 字幕、记录照常）
-        if slidesMode, #available(macOS 14.0, *) { sc.preferences.inactiveSchedulingPolicy = .none }
+        // 放映模式字幕隐藏时投影窗口收起来了：不让 WebKit 把翻译网页当成看不见的网页放慢（OBS 字幕、记录照常）
+        if deckMode, #available(macOS 14.0, *) { sc.preferences.inactiveSchedulingPolicy = .none }
         sourceView = WKWebView(frame: c.bounds, configuration: sc)
         sourceView.navigationDelegate = self
         c.addSubview(sourceView)
@@ -60,9 +60,9 @@ extension AppDelegate {
         // 字幕条
         captionView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         captionView.navigationDelegate = self
-        if slidesMode && cfg.caption.background.lowercased() == "transparent" {
-            // Slides 模式的投影窗口就是字幕条：透明的话后面的翻译网页会露出来
-            writeLog("Google Slides 模式：字幕条不能用透明背景，改用黑色")
+        if deckMode && cfg.caption.background.lowercased() == "transparent" {
+            // 放映模式的投影窗口就是字幕条：透明的话后面的翻译网页会露出来
+            writeLog("\(deckModeName)：字幕条不能用透明背景，改用黑色")
             cfg.caption.background = "#000000"
         } else if cfg.caption.background.lowercased() == "transparent" {
             // 透明背景：字直接显示在 PDF 上（需要关掉网页视图自己的白底）
@@ -89,12 +89,12 @@ extension AppDelegate {
     }
 
     /// 排版：有字幕条时，PDF/舞台页在上方，字幕条在下方。
-    /// Slides 模式：投影窗口本身就是字幕条（黑屏时整屏），先摆好窗口，字幕占满整个窗口
+    /// 放映模式：投影窗口本身就是字幕条（黑屏时整屏），先摆好窗口，字幕占满整个窗口
     func layoutContent() {
         guard let c = container, webView != nil, pdfView != nil, captionView != nil,
               sourceView != nil, blackView != nil else { return }
-        let slidesStrip = slidesMode && currentScene == .slides
-        if slidesStrip { placeSlidesPanel() }
+        let slidesStrip = deckMode && currentScene == .slides
+        if slidesStrip { placeDeckPanel() }
         let b = c.bounds
         var capH = captionVisible ? (b.height * CGFloat(cfg.caption.heightPercent) / 100).rounded() : 0
         if slidesStrip && blackView.isHidden { capH = captionVisible ? b.height : 0 }
@@ -104,7 +104,7 @@ extension AppDelegate {
             mainRect = NSRect(x: 0, y: capH, width: b.width, height: b.height - capH)
         }
         webView.frame = mainRect
-        webView.isHidden = slidesMode       // Slides 模式没有欢迎页、时钟
+        webView.isHidden = deckMode       // 放映模式没有欢迎页、时钟
         pdfView.frame = mainRect
         blackView.frame = b
 
@@ -229,8 +229,8 @@ extension AppDelegate {
     }
 
     func placePanel() {
-        if slidesMode && currentScene == .slides {
-            placeSlidesPanel()
+        if deckMode && currentScene == .slides {
+            placeDeckPanel()
             return
         }
         if let s = targetScreen() {

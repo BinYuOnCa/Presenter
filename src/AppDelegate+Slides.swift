@@ -4,9 +4,8 @@ extension AppDelegate {
 
     // MARK: Google Slides 模式（--slides）
     //
-    // 投影上是专用 Chrome 全屏放映 Google Slides；Presenter 没有时间表（不会到点切换或退出），只做三件事：
-    // 投影屏下方的字幕条（⌃⌥T 显示/隐藏，启动时隐藏，识别一直准备好）、翻页快捷键转给 Chrome、黑屏。
-    // 字幕来源、语言、显示原文/译文、OBS 字幕、术语表、字幕记录、上传都和平时一样
+    // 投影上是专用 Chrome 全屏放映 Google Slides，翻页键通过 Chrome 远程调试协议送过去。
+    // 和 Keynote 模式共用的部分（字幕条、黑屏、预览、快捷键分派）在 AppDelegate+Deck.swift
 
     /// 要打开的 Slides：启动参数 --slides 网址 优先，其次 slides.url；slides.present = true 时换成放映网址
     func slidesTargetURL() -> String? {
@@ -19,11 +18,6 @@ extension AppDelegate {
         return expandPath(cfg.slides.profile, base: baseDir).path
     }
 
-    /// 字幕条占投影屏高度的百分比
-    var slidesStripPercent: Double {
-        return cfg.slides.captionHeightPercent > 0 ? cfg.slides.captionHeightPercent : cfg.caption.heightPercent
-    }
-
     /// 启动时：打开专用 Chrome（已经开着就连上）
     func startSlides() {
         let s = SlidesChrome(settings: SlidesChrome.Settings(
@@ -32,7 +26,7 @@ extension AppDelegate {
             port: cfg.slides.port))
         s.onConnected = { [weak self] in self?.slidesConnected() }
         slides = s
-        cleanSlidesCache()
+        cleanDeckCache()
         let url = slidesTargetURL()
         writeLog("Google Slides 模式：" + (url.map { "打开 \($0)" } ?? "没指定网址，控制 Chrome 里开着的 Slides"))
         s.start(url: url)
@@ -40,7 +34,7 @@ extension AppDelegate {
 
     /// 连上（或换了）标签页。启动后、菜单“重新连接”后第一次连上时移到投影屏并全屏（slides.fullscreenOnLaunch；已经在投影屏全屏的不动）
     func slidesConnected() {
-        slidesPreviewCheckDeck()
+        deckPreviewCheck()
         guard !slidesFullscreenDone else { return }
         slidesFullscreenDone = true
         guard cfg.slides.fullscreenOnLaunch else { return }
@@ -73,53 +67,23 @@ extension AppDelegate {
             guard let self = self else { return }
             guard let e = err else {
                 // 预览马上跟上（不等每秒一次的查询）
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.slidesAskPage() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.deckAskPage() }
                 return
             }
             self.infoHUD.show("⚠️ \(k.title)没有送到 Chrome：\(e)\n菜单 › 重新连接 Chrome（Chrome 关了会重新打开）", on: self.builtInScreen(), seconds: 6)
         }
     }
 
-    /// Slides 模式下的快捷键：翻页转给 Chrome；时间表、PDF 相关的不可用。返回 true = 已处理
-    func runInSlidesMode(_ action: HotAction) -> Bool {
+    /// Slides 模式的翻页、全屏快捷键（AppDelegate+Deck.swift 的 runInDeckMode 分派过来）
+    func slidesHotkey(_ action: HotAction) {
         switch action {
         case .next: slidesKey(.next)
         case .prev: slidesKey(.prev)
         case .first: slidesKey(.first)
         case .last: slidesKey(.last)
         case .slidesFullscreen: slidesFullscreen(why: "快捷键", announce: true)
-        case .extend, .auto, .pdfNow, .welcomeNow, .clockNow, .countdownNow:
-            infoHUD.show("Google Slides 模式没有时间表和 PDF：“\(action.title)”不可用", on: builtInScreen(), seconds: 4)
-        default:
-            return false
+        default: break
         }
-        return true
-    }
-
-    /// 投影窗口只占投影屏下方的字幕条（黑屏时整屏）；字幕隐藏又不黑屏时收起，不挡 Chrome。
-    /// 测试模式没有投影屏时放在本屏下方
-    func placeSlidesPanel() {
-        let black = !blackView.isHidden
-        guard black || captionVisible,
-              let s = targetScreen() ?? (testMode ? NSScreen.main ?? NSScreen.screens.first : nil) else {
-            panel.orderOut(nil)
-            return
-        }
-        let f = s.frame
-        let h = (f.height * CGFloat(slidesStripPercent) / 100).rounded()
-        let rect = black ? f : NSRect(x: f.minX, y: f.minY, width: f.width, height: h)
-        panel.level = .screenSaver
-        if panel.frame != rect { panel.setFrame(rect, display: true) }
-        panel.orderFrontRegardless()
-    }
-
-    /// 字幕记录文件名里的 {slides}：Slides 标题（去掉文件名里不能用的字符，最长 60 个字）；还不知道时是 Slides
-    func slidesFileTitle() -> String {
-        var t = slides?.deckTitle ?? "Slides"
-        for ch in ["/", ":", "\\", "?", "*", "\"", "<", ">", "|"] { t = t.replacingOccurrences(of: ch, with: "-") }
-        t = t.trimmingCharacters(in: .whitespaces)
-        if t.count > 60 { t = String(t.prefix(60)).trimmingCharacters(in: .whitespaces) }
-        return t.isEmpty ? "Slides" : t
     }
 
     /// 菜单、启动提示里的一行：Chrome 连上没有、控制的是哪份 Slides
@@ -132,7 +96,7 @@ extension AppDelegate {
     }
 
     var slidesWarning: Bool {
-        return slidesMode && slides?.connected != true
+        return deckMode && slides?.connected != true
     }
 
     func logSlidesSummary() {
@@ -141,7 +105,7 @@ extension AppDelegate {
                  + (slidesURLArg != nil ? "（--slides）" : "") + (c.present ? "；打开放映网址" : "；打开原网址")
                  + "；Chrome \(c.chrome)；配置文件 \(slidesProfileDir)；端口 \(c.port)"
                  + "；启动后" + (c.fullscreenOnLaunch ? "自动移到投影屏全屏" : "不自动全屏")
-                 + "；字幕条高 \(Int(slidesStripPercent))%（启动时隐藏）；字幕记录 \(c.transcriptName).txt"
+                 + "；字幕条高 \(Int(deckStripPercent))%（启动时隐藏）；字幕记录 \(c.transcriptName).txt"
                  + "；内建屏预览" + (cfg.preview.enabled ? "（PDF 存在 slides-cache/）" : "已关闭（preview.enabled）"))
     }
 
@@ -151,7 +115,7 @@ extension AppDelegate {
         addInfo(menu, "Google Slides 模式" + (testMode ? "（测试）" : "") + "：没有时间表，不会自动切换画面或退出")
         addInfo(menu, slidesStatusText())
         if let u = slides?.url { addInfo(menu, "网址：" + (u.count > 90 ? String(u.prefix(90)) + "…" : u)) }
-        if cfg.preview.enabled { addInfo(menu, slidesPreviewStatusText()) }
+        if cfg.preview.enabled { addInfo(menu, deckPreviewStatusText()) }
     }
 
     func addSlidesActionMenu(_ menu: NSMenu) {
@@ -162,7 +126,7 @@ extension AppDelegate {
         addAction(menu, nil, "重新连接 Chrome（Chrome 关了会重新打开）", #selector(menuSlidesReconnect))
         if cfg.preview.enabled {
             addAction(menu, .preview, "幻灯片预览（本机屏幕角落：上一页 / 投影中 / 下一页）", #selector(menuPreviewToggle), on: previewOn)
-            addAction(menu, nil, "重新下载预览（Slides 改过以后）", #selector(menuSlidesRedownload))
+            addAction(menu, nil, "重新下载预览（Slides 改过以后）", #selector(menuDeckPreviewRefresh))
         }
         let keys = [hotkeyLabels[.next], hotkeyLabels[.prev]].compactMap { $0 }
         if !keys.isEmpty { addInfo(menu, "（翻页：\(keys.joined(separator: " / "))，焦点在哪个程序都可以）") }
