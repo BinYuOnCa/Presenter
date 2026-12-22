@@ -177,6 +177,13 @@ extension AppDelegate {
                 cfg.slides.transcriptName = v.trimmingCharacters(in: .whitespaces)
             }
         }
+        if let k = obj["keynote"] as? [String: Any] {
+            if let v = k["file"] as? String { cfg.keynote.file = v.trimmingCharacters(in: .whitespaces) }
+            if let v = k["captionHeightPercent"] as? Double, v == 0 || (v >= 5 && v <= 50) { cfg.keynote.captionHeightPercent = v }
+            if let v = k["transcriptName"] as? String, !v.trimmingCharacters(in: .whitespaces).isEmpty {
+                cfg.keynote.transcriptName = v.trimmingCharacters(in: .whitespaces)
+            }
+        }
         if let v = obj["hotkeyStats"] as? Bool { cfg.hotkeyStats = v }
         if let v = obj["autoReloadConfig"] as? Bool { cfg.autoReloadConfig = v }
         if let d = obj["disk"] as? [String: Any] {
@@ -328,7 +335,7 @@ extension AppDelegate {
             captionToday = f
             return
         }
-        if slidesMode {                 // Slides 模式哪天都可能用：不看 caption.when
+        if deckMode {                 // 放映模式哪天都可能用：不看 caption.when
             captionToday = true
             return
         }

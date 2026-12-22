@@ -138,19 +138,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKNavi
     var restartArmedUntil: Date?
     var restarting = false
 
-    // Google Slides 模式（--slides）：投影上是专用 Chrome 放映，Presenter 只显示字幕条、转发翻页键
-    var slidesMode = false
+    // 放映模式（--slides / --keynote）：投影上是别的程序在放映，Presenter 只显示字幕条、转发翻页键，没有时间表
+    // （deckMode / slidesMode / keynoteMode 在 AppDelegate+Deck.swift）
+    var deckApp: DeckApp?               // nil = 平时的时间表模式
+    // Google Slides 模式（--slides）：投影上是专用 Chrome 放映
     var slidesURLArg: String?           // --slides 后面的网址（优先于 slides.url）
     var slides: SlidesChrome?
     var slidesFullscreenDone = false    // 启动后（和菜单“重新连接”后）自动移到投影屏并全屏：只做一次
-    // Slides 模式的内建屏预览（AppDelegate+SlidesPreview.swift）
-    var slidesPDF: PDFDocument?          // 整份 Slides 的 PDF（从 Google 下载，存在 slides-cache/）
-    var slidesPDFDeck = ""               // slidesPDF 是哪份 Slides（文件 ID）
-    var slidesPDFInfo = ""               // 菜单里显示的预览 PDF 状态
-    var slidesPDFLoading = false
-    var slidesPDFRetried: Set<String> = []   // 页数对不上时自动重新下载过的 Slides（每份只自动一次）
-    var slidesPage: (index: Int, total: Int)?   // 放映现在第几页（从 1 算）、共几页
-    var slidesPageAsking = false
+    // Keynote 模式（--keynote）：投影上是 Keynote 的“在窗口中播放”，Presenter 用 AppleScript 控制（AppDelegate+Keynote.swift）
+    var keynoteFileArg: String?         // --keynote 后面的文件（优先于 keynote.file）
+    var keynote: KeynoteRemote?
+    var keynoteStatus: KeynoteStatus?   // 每秒问一次：在不在放映、第几页、哪些页跳过
+    var keynoteAsking = false
+    var keynoteAttaching = false        // 正在打开文件 / 找 Keynote 最前面的文件
+    var keynoteWasPlaying = false
+    var keynoteNotFullSince: Date?      // 放映中、投影屏上没有全屏的 Keynote 窗口：从什么时候开始
+    var keynoteNotFullWarned = false    // 这一场放映已经提醒过“没有全屏”
+    var keynoteAXPrompted = false       // 这次运行已经请系统问过“辅助功能”权限
+    var keynoteFullscreening = false    // 正在开始放映、移到投影屏、全屏（这期间不提醒“没有全屏”）
+    var keynoteProblem = ""             // 上次问状态的错误（变了才写日志）
+    // 放映模式的内建屏预览（AppDelegate+DeckPreview.swift）
+    var deckPDF: PDFDocument?           // 整份幻灯片的 PDF（Slides 从 Google 下载、Keynote 导出，存在 slides-cache/）
+    var deckPDFKey = ""                 // deckPDF 是哪份（Slides 文件 ID / keynote-文件名）
+    var deckPDFInfo = ""                // 菜单里显示的预览 PDF 状态
+    var deckPDFLoading = false
+    var deckPDFRetried: Set<String> = []   // 页数对不上时自动重新下载过的（每份只自动一次）
+    var deckPage: (index: Int, total: Int)?   // 放映现在第几页（从 1 算，不算跳过的页）、共几页
+    var deckPageAsking = false
 
     // 磁盘剩余空间（提醒框放低一点，不和延长提醒重叠）
     let diskWarnHUD = HUD(background: NSColor(calibratedRed: 0.78, green: 0.33, blue: 0.0, alpha: 0.96), fontSize: 17, topOffset: 170)

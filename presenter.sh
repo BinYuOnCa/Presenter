@@ -6,6 +6,9 @@
 #   ./presenter.sh start                 正式启动（和自动启动一样）；已经在运行就先退出再启动
 #   ./presenter.sh slides [网址] [参数…]  Google Slides 模式：投影上是专用 Chrome 放映，Presenter 只显示字幕条、
 #                                       转发翻页键。网址要加引号；不写就用 config-local.json 的 slides.url。加 --test 在本屏试
+#   ./presenter.sh keynote [文件] [参数…] Keynote 模式：投影上是 Keynote 的“在窗口中播放”，Presenter 只显示字幕条、
+#                                       用 AppleScript 翻页；⌃⌥F 开始放映并全屏。不写文件就用 config-local.json 的
+#                                       keynote.file，都没有就控制 Keynote 最前面的文件
 #   ./presenter.sh restart               退出再启动（卡住时用；重开后自动回到原来那页 PDF）
 #   ./presenter.sh stop                  退出 Presenter（5 秒没退出就强制结束）
 #   ./presenter.sh autostart on [09:09] [sun|mon|…|daily]   用 crontab 定时自动启动（默认每周日 09:09）
@@ -25,7 +28,7 @@ TAG="# Presenter-autostart"
 REPO_URL="${PRESENTER_REPO:-https://github.com/BinYuOnCa/Presenter.git}"
 BRANCH="${PRESENTER_BRANCH:-release}"
 
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; }
 need_app() { [ -d "$APP" ] || { echo "❌ 找不到 $APP"; exit 1; }; }
 running() { pgrep -x Presenter >/dev/null 2>&1; }
 stop_app() {
@@ -163,6 +166,19 @@ case "$cmd" in
     case "${1:-}" in http*) args+=("$1"); shift ;; esac
     stop_app
     echo "▶ Google Slides 模式：open Presenter.app --args ${args[*]} $*"
+    /usr/bin/open "$APP" --args "${args[@]}" "$@"
+    ;;
+  keynote)
+    need_app
+    args=(--keynote)
+    if [ -n "${1:-}" ] && [ "${1#--}" = "$1" ]; then
+      f="$1"; shift
+      # 相对路径：在当前文件夹找得到就换成完整路径（找不到的原样交给 Presenter，它从“下载”文件夹找）
+      if [ "${f#/}" = "$f" ] && [ -e "$f" ]; then f="$(cd "$(dirname "$f")" && pwd)/$(basename "$f")"; fi
+      args+=("$f")
+    fi
+    stop_app
+    echo "▶ Keynote 模式：open Presenter.app --args ${args[*]} $*"
     /usr/bin/open "$APP" --args "${args[@]}" "$@"
     ;;
   start|restart)

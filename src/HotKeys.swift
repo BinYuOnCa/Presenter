@@ -33,7 +33,7 @@ enum HotAction: String, CaseIterable {
         case .preview: return "内建屏幻灯片预览 显示/隐藏"
         case .restart: return "重新启动 Presenter（连按两下；回到原来那页）"
         case .reloadConfig: return "重新读取设置（config-local.json / config.json，不用重开）"
-        case .slidesFullscreen: return "Google Slides 模式：Chrome 移到投影屏并全屏"
+        case .slidesFullscreen: return "放映模式：Slides 的 Chrome / Keynote 的放映移到投影屏并全屏（Keynote 没在放映时先开始放映：第一次从第一页，停过接着停下的那页）"
         case .quit: return "退出 Presenter"
         }
     }
