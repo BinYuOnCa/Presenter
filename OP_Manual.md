@@ -82,7 +82,7 @@ curl -fsSLO https://raw.githubusercontent.com/BinYuOnCa/Presenter/release/presen
 ./presenter.sh update                     # 改过的 config.json 会备份成 config.json.bak
 ```
 
-然后照 `config-local.example.json` 建 `config-local.json`，把 `config.json.bak` 里自己的设置写进去：`gdrive.folderId`、`gdrive.remote`（Air 上是 `GoogleDrive`；改用服务账号后不需要）、`caption.url`、`caption.apple.inputDevice`（Maono ProStudio 2x2 Lite）。已有的 crontab 不用重设。
+然后照 `config-local.example.json` 建 `config-local.json`，把 `config.json.bak` 里自己的设置写进去：`gdrive.folderId`、`gdrive.remote`（Air 上是 `GoogleDrive`；改用服务账号后不需要）、`caption.url`、`caption.apple.inputDevice`（Maono ProStudio 2x2 Lite）。已有的 crontab 要重设一次（换成新的启动命令）：`./presenter.sh autostart on 09:05`，时间换成自己的。
 
 **每周日自动启动（crontab）**
 
@@ -94,7 +94,8 @@ cd ~/Presenter
 ```
 
 - 到时 Mac 必须开机、已登录、没有锁屏、没有合盖睡眠，错过不补。可以让 Mac 每周日自动唤醒：`sudo pmset repeat wakeorpoweron U 09:00:00`。
-- 启动记录在 `~/Presenter/cron.log`。到点时还有 Presenter 在运行会先关掉再启动。
+- 启动记录在 `~/Presenter/cron.log`。到点时还有 Presenter 在运行会先关掉再启动（5 秒没退出就强制结束）。
+- 2.6 (2) 及更早版本设置的自动启动，更新后要重新运行一次 `./presenter.sh autostart on 09:05`，换成新的启动命令；以后不用再重设。
 
 **Google Drive 一次性设置**（已完成的话跳过；详细步骤见 README 第三节）
 
