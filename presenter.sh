@@ -65,8 +65,8 @@ autostart() {
         daily) WD='*' ;;
         *) echo "❌ 星期写法：sun mon tue wed thu fri sat daily"; exit 1 ;;
       esac
-      # 先结束可能还在运行的旧实例（例如彩排没退出），再启动；结果记到 cron.log
-      local CMD="/usr/bin/killall Presenter >/dev/null 2>&1; sleep 2; /usr/bin/open -g \"$APP\" >> \"$DIR/cron.log\" 2>&1 && echo \"\$(date) 已启动\" >> \"$DIR/cron.log\""
+      # 直接调用 presenter.sh start（旧实例没退出会强制结束），以后改启动步骤不用重设 crontab；结果记到 cron.log
+      local CMD="{ date; /bin/bash \"$DIR/presenter.sh\" start; } >> \"$DIR/cron.log\" 2>&1"
       local LINE="$M $H * * $WD $CMD $TAG"
       local OTHERS; OTHERS="$(current_cron | grep -vF "$TAG" || true)"   # 现有的其他任务保留不动
       { [ -n "$OTHERS" ] && printf '%s\n' "$OTHERS"; printf '%s\n' "$LINE"; } | crontab -

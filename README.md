@@ -100,7 +100,7 @@ curl -fsSLO https://raw.githubusercontent.com/BinYuOnCa/Presenter/release/presen
 ./presenter.sh update                     # 把这个文件夹接到 release 分支；改过的 config.json 备份成 config.json.bak
 ```
 然后照 `config-local.example.json` 建 `config-local.json`，把 `config.json.bak` 里自己改过的设置（`gdrive.folderId`、`gdrive.remote`、音频输入等）写进去。
-已有的 crontab 不用重设。
+已有的 crontab 要重设一次（换成新的启动命令）：`./presenter.sh autostart on 09:05`，时间换成自己的。
 
 **换上新版本后一定要先手动运行一次**（`./presenter.sh test tomorrow`），系统会再问一次能否访问“下载”文件夹，点“允许”；
 否则周日自动启动时会卡在这个询问上。不小心点了“不允许”：系统设置 › 隐私与安全性 › 文件和文件夹 › Presenter，打开“下载文件夹”。
@@ -526,7 +526,8 @@ cd ~/Presenter
 - cron 运行条件：**Mac 开机、已登录、没有锁屏、没有合盖睡眠**；错过时间不会补跑。建议：
   - 系统设置 › 锁定屏幕：屏幕保护程序/关闭显示器后“需要密码”设为较长时间或“永不”；
   - 或者让 Mac 每周日 9:05 自动唤醒：`sudo pmset repeat wakeorpoweron U 09:05:00`（取消：`sudo pmset repeat cancel`）。
-- 9:09 时如果还有 Presenter 在运行（比如彩排没退出），会先把它关掉再启动。
+- 9:09 时如果还有 Presenter 在运行（比如彩排没退出），会先把它关掉再启动；5 秒内没退出就强制结束。
+- crontab 里调用的是 `presenter.sh start`。2.6 (2) 及更早版本设置的是旧命令（卡死的旧实例关不掉），更新后重新运行一次 `./presenter.sh autostart on 09:05`（换成自己的时间）；之后再更新就不用重设。
 
 ## 七、彩排
 
