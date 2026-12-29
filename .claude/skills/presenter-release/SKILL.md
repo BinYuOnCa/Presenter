@@ -42,6 +42,7 @@ xcrun swiftc -typecheck -swift-version 5 -target arm64-apple-macos11.0 \
 4. **`tools/presenter-upload.gs` 改了没有**：`git diff --stat main...HEAD -- tools/`。改了的话，第 6 步要重新部署 Apps Script。
 5. **新的发布文件**：新增了要发到直播机的文件时，加进 `build.sh` 的 `RELEASE_FILES`（`*-local.*`、凭证、日志绝不能加）。
 6. 要不要改 `VERSION`（大改动才改，改了 BUILD 从 1 开始）。
+7. **`OP_Manual.md` 附录“版本变化”**：在表格最上面加一行（版本号、发布日期、用户看得懂的主要新增和变化、升级后要做的；没有就写 —）。用户能感觉到的常用操作变了，同时改开头的“快速操作速查”。
 
 ## 第 2 步：编译和彩排（用户运行）
 
