@@ -65,6 +65,7 @@ RELEASE_FILES=(
   autostart.sh
   README.md
   OP_Manual.md
+  docs/system-overview.svg
   "images/把LogoNew.png放这里.txt"
   pdf/sample.pdf
   tools/presenter-upload.gs

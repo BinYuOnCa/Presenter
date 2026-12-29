@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Presenter 系统组成（2.6）。OP_Manual.md 第一节引用这张图。
+  这个文件就是原图：要改系统组成，直接改这里并提交（手写 SVG，用文本编辑器改文字和坐标即可）。
+  不要再从 Claude Docs 导出：那边的旧图停在 2.4，已不维护。
+  布局：左列 = 来源（x 24–234），中间 = Presenter（x 344–624），右列 = 投影 / 放映程序 / 内建屏（x 724–1040）；
+  底部虚线 = 不经过 Presenter 的直播音频。
+  箭头头部用三角形 polygon 画（不用 marker：macOS 的预览和 Quick Look 不显示 marker）。
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1064 580" width="1064" height="580" role="img"
+     aria-label="Presenter 2.6 系统组成：来源、Presenter、投影和内建屏"
+     font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif"
+     font-size="13">
+  <defs>
+    <style>
+      .box   { fill: none; stroke: #8a8f98; stroke-width: 1.25; }
+      .main  { fill: #2f6feb; fill-opacity: 0.08; stroke: #2f6feb; stroke-width: 2; }
+      .name  { font-weight: 600; fill: #1f2328; }
+      .group { font-weight: 600; fill: #2f6feb; font-size: 12.5px; }
+      .ink   { fill: #1f2328; }
+      .quiet { fill: #57606a; font-size: 11.5px; }
+      .lbl   { fill: #57606a; font-size: 11px; }
+      .line  { fill: none; stroke: #8a8f98; stroke-width: 1.25; }
+      .head  { fill: #8a8f98; }
+      .bypass{ fill: none; stroke: #8a8f98; stroke-width: 1.25; stroke-dasharray: 5 4; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1064" height="580" rx="12" fill="#ffffff"/>
+
+  <!-- 标题 -->
+  <text x="24" y="34" font-size="16" class="name">Presenter 2.6 系统组成：来源 → Presenter → 投影和内建屏</text>
+  <text x="24" y="54" class="quiet">Presenter 只读取幻灯片、Kaleo 文字和讲台声音，不经手 OBS 的直播信号</text>
+
+  <!-- ===== 左列：来源 ===== -->
+  <g>
+    <rect class="box" x="24" y="76" width="210" height="76" rx="8"/>
+    <text x="36" y="98" class="name">Google Drive · Slides 文件夹</text>
+    <text x="36" y="118" class="quiet">主日学、敬拜 Google Slides</text>
+    <text x="36" y="136" class="quiet">terms-日期 今日术语（可选）</text>
+  </g>
+  <g>
+    <rect class="box" x="24" y="172" width="210" height="58" rx="8"/>
+    <text x="36" y="194" class="name">Kaleo 翻译网页</text>
+    <text x="36" y="214" class="quiet">联网；字幕时段前在后台打开</text>
+  </g>
+  <g>
+    <rect class="box" x="24" y="250" width="210" height="58" rx="8"/>
+    <text x="36" y="272" class="name">Maono 2x2 Lite</text>
+    <text x="36" y="292" class="quiet">调音台送来的讲台声音</text>
+  </g>
+  <g>
+    <rect class="box" x="24" y="328" width="210" height="76" rx="8"/>
+    <text x="36" y="350" class="name">Google Drive · 记录文件夹</text>
+    <text x="36" y="370" class="quiet">经 Apps Script 网页应用</text>
+    <text x="36" y="388" class="quiet">教会术语表 glossary-local</text>
+  </g>
+  <g>
+    <rect class="box" x="24" y="424" width="210" height="76" rx="8"/>
+    <text x="36" y="446" class="name">启动</text>
+    <text x="36" y="466" class="quiet">主日：crontab 09:05 自动</text>
+    <text x="36" y="484" class="quiet">slides / keynote：终端手动</text>
+  </g>
+
+  <!-- 来源 → Presenter（箭头尖在 x=343） -->
+  <path class="line" d="M234 114H336"/><polygon class="head" points="343,114 335,110 335,118"/>
+  <text x="289" y="106" text-anchor="middle" class="lbl">rclone 导出 PDF</text>
+  <path class="line" d="M234 201H336"/><polygon class="head" points="343,201 335,197 335,205"/>
+  <text x="289" y="193" text-anchor="middle" class="lbl">字幕文字</text>
+  <path class="line" d="M234 279H336"/><polygon class="head" points="343,279 335,275 335,283"/>
+  <text x="289" y="271" text-anchor="middle" class="lbl">讲台声音</text>
+  <path class="line" d="M234 356H336"/><polygon class="head" points="343,356 335,352 335,360"/>
+  <text x="289" y="348" text-anchor="middle" class="lbl">术语表</text>
+  <path class="line" d="M242 380H344"/><polygon class="head" points="235,380 243,376 243,384"/>
+  <text x="289" y="396" text-anchor="middle" class="lbl">字幕记录、日志</text>
+  <path class="line" d="M234 462H336"/><polygon class="head" points="343,462 335,458 335,466"/>
+  <text x="289" y="454" text-anchor="middle" class="lbl">presenter.sh</text>
+
+  <!-- ===== 中间：Presenter ===== -->
+  <g>
+    <rect class="main" x="344" y="76" width="280" height="424" rx="10"/>
+    <text x="360" y="102" font-size="16" class="name">Presenter</text>
+    <text x="360" y="120" class="quiet">运行在直播用 MacBook Air 上</text>
+
+    <text x="360" y="148" class="group">主日模式（按时间表）</text>
+    <text x="360" y="167" class="ink">欢迎页 · 主日学 PDF · 时钟</text>
+    <text x="360" y="185" class="ink">倒计时 · 敬拜 PDF · 到点退出</text>
+
+    <text x="360" y="213" class="group">实时翻译字幕条</text>
+    <text x="360" y="232" class="ink">Kaleo 网页，或</text>
+    <text x="360" y="250" class="ink">本机识别 + Apple 翻译（不联网）</text>
+    <text x="360" y="268" class="ink">术语表 · 今日术语 · 字幕记录</text>
+
+    <text x="360" y="296" class="group">Slides / Keynote 模式（没有时间表）</text>
+    <text x="360" y="315" class="ink">转发翻页、显示字幕条、黑屏</text>
+
+    <text x="360" y="343" class="group">操作</text>
+    <text x="360" y="362" class="ink">全局快捷键（自动避开 OBS 的）</text>
+    <text x="360" y="380" class="ink">菜单栏状态 · 重新启动回到原页</text>
+    <text x="360" y="398" class="ink">改设置自动生效 · 磁盘空间提醒</text>
+
+    <text x="360" y="426" class="group">对外</text>
+    <text x="360" y="445" class="ink" font-size="12">字幕网页 127.0.0.1:8765/caption</text>
+    <text x="360" y="463" class="ink">退出前上传字幕记录和日志</text>
+    <text x="360" y="481" class="ink">投影窗口不抢焦点、鼠标穿透</text>
+  </g>
+
+  <!-- ===== 右列：输出 ===== -->
+  <g>
+    <rect class="main" x="724" y="76" width="316" height="150" rx="8"/>
+    <text x="738" y="100" class="name">外接投影（扩展显示器，不要镜像）</text>
+    <text x="738" y="124" class="ink" font-size="12.5">主日模式：Presenter 全屏画面</text>
+    <text x="738" y="144" class="ink" font-size="12.5">Slides / Keynote 模式：放映程序全屏</text>
+    <text x="738" y="164" class="ink" font-size="12.5">字幕条叠加在下方，盖在最上层</text>
+    <text x="738" y="184" class="ink" font-size="12.5">⌃⌥B 黑屏：Presenter 盖住整屏</text>
+    <text x="738" y="210" class="quiet">三种模式都能显示字幕，翻页键焦点在 OBS 也有效</text>
+  </g>
+  <g>
+    <rect class="box" x="724" y="268" width="316" height="76" rx="8"/>
+    <text x="738" y="290" class="name">放映程序（只在 Slides / Keynote 模式）</text>
+    <text x="738" y="310" class="quiet">专用 Chrome：Google Slides 放映（CDP 端口 9222）</text>
+    <text x="738" y="328" class="quiet">Keynote：PPTX 在窗口中播放（AppleScript）</text>
+  </g>
+  <g>
+    <rect class="box" x="724" y="384" width="316" height="116" rx="8"/>
+    <text x="738" y="406" class="name">MacBook Air 内建屏</text>
+    <text x="738" y="428" class="ink" font-size="12.5">OBS 直播：浏览器源叠加字幕（⌃⌥C 可单独关）</text>
+    <text x="738" y="448" class="ink" font-size="12.5">Presenter 提醒框（上方，鼠标穿透）</text>
+    <text x="738" y="468" class="ink" font-size="12.5">幻灯片预览（左下角，⌃⌥V）：</text>
+    <text x="738" y="486" class="ink" font-size="12.5">上一页 / 投影中（红框）/ 下一页</text>
+  </g>
+
+  <!-- Presenter → 输出（箭头尖在 x=723） -->
+  <path class="line" d="M624 132H716"/><polygon class="head" points="723,132 715,128 715,136"/>
+  <text x="674" y="124" text-anchor="middle" class="lbl">画面 + 字幕条</text>
+  <path class="line" d="M624 306H716"/><polygon class="head" points="723,306 715,302 715,310"/>
+  <text x="674" y="298" text-anchor="middle" class="lbl">翻页 · 读页号</text>
+  <text x="674" y="322" text-anchor="middle" class="lbl">导出 PDF 做预览</text>
+  <path class="line" d="M882 268V234"/><polygon class="head" points="882,227 878,235 886,235"/>
+  <text x="890" y="252" class="lbl">放映</text>
+  <path class="line" d="M624 442H716"/><polygon class="head" points="723,442 715,438 715,446"/>
+  <text x="674" y="434" text-anchor="middle" class="lbl">提醒 · 预览</text>
+  <text x="674" y="458" text-anchor="middle" class="lbl">字幕网页</text>
+
+  <!-- 直播音频：不经过 Presenter -->
+  <path class="bypass" d="M24 290H12V548H882V509"/><polygon class="head" points="882,501 878,509 886,509"/>
+  <text x="447" y="542" text-anchor="middle" class="lbl">直播音频：同一个 Maono 直接进 OBS，不经过 Presenter，两边互不影响</text>
+</svg>

@@ -14,6 +14,7 @@ Presenter 是 Swift 程序，源代码在 `src/`（一个模块，`build.sh` 把
 
 - 在功能分支上改：分支由用户自己建（git 写操作都由用户运行，我只列命令，只读命令可以自己跑）。改完不提交，交给用户 build、彩排、提交。
 - 代码注释、提示框、日志、菜单、文档全部用中文，延续现有风格：提示框写清楚“现在怎样 + 再按什么键恢复”，日志写清楚原因。
+- **系统组成图**：原图是 `docs/system-overview.svg`（手写 SVG，`OP_Manual.md` 第一节引用，`build.sh` 的 `RELEASE_FILES` 里有它）。改动影响系统组成（新来源、新模式、新输出、内建屏上多了东西、端口改了）时，在同一个分支里直接改这个文件，和代码一起提交；不要从 Claude Docs 导出或另画一份。箭头头部用 `polygon`，不用 `marker`（macOS 预览不显示）。改完渲染成 PNG 看一眼（沙箱里 `qlmanage` 不能用：在 scratchpad 编一个用 `NSImage` 画进 `NSBitmapImageRep` 存 PNG 的小 Swift 程序）。
 - 每个状态变化都 `writeLog`（复盘全靠 `presenter.log`）；菜单里能看到当前状态。
 - 写文件用 `appendToFile`（不抛异常，磁盘满时不会卡住）；退出、重开用 `Timer`，不要在 `DispatchQueue.main` 的 block 里调用 `NSApp.terminate`（2.5 (10) 卡在“正在上传”就是这个原因）。
 - **直播安全**：会让投影黑掉、切画面、退出或重开的操作，要防误按（例如 `⌃⌥⇧R` 4 秒内连按两下）；读进来的设置有错时保留原来的，不要换成默认值；时间已经过了的退出时间不要马上执行。
