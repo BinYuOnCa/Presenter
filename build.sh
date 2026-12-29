@@ -66,6 +66,7 @@ RELEASE_FILES=(
   README.md
   OP_Manual.md
   docs/system-overview.svg
+  docs/OCHC_LiveStreaming_HotKeys.png
   "images/把LogoNew.png放这里.txt"
   pdf/sample.pdf
   tools/presenter-upload.gs
